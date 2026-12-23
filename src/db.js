@@ -35,6 +35,67 @@ const PALETTES = {
   silk: [['#f1948a','#fadbd8','#c0392b'],['#82e0aa','#d5f5e3','#1e8449'],['#f8c471','#fef5e7','#ca6f1e'],['#aeb6bf','#eaeded','#2c3e50']],
 };
 
+// Real stock fabric media (Pexels, free licence — see CREDITS.md). Referenced by
+// URL, never committed as binaries. Tiles use w=480 (~15-120 KB, avg ~50 KB);
+// the inspection drawer rewrites to w=900. Vendor uploads create a newer
+// media_assets row and therefore take precedence over these seed rows.
+const STOCK_MEDIA = { // material slug -> [photo_url, video_url|null]
+  'sunburst-ankara': ['https://images.pexels.com/photos/35633192/pexels-photo-35633192/free-photo-of-colorful-african-fabrics-displayed-at-market.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'royal-peacock-ankara': ['https://images.pexels.com/photos/15458930/pexels-photo-15458930.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'crimson-bloom-ankara': ['https://images.pexels.com/photos/530353/pexels-photo-530353.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'golden-hour-ankara': ['https://images.pexels.com/photos/4566670/pexels-photo-4566670.jpeg?auto=compress&cs=tinysrgb&w=480', "https://videos.pexels.com/video-files/18367134/18367134-sd_640_360_25fps.mp4"],
+  'heritage-diamond-ankara': ['https://images.pexels.com/photos/2958618/pexels-photo-2958618.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'indigo-story-ankara': ['https://images.pexels.com/photos/5504550/pexels-photo-5504550.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'festive-stripe-ankara': ['https://images.pexels.com/photos/17609847/pexels-photo-17609847/free-photo-of-kunst-kleurrijk-handgemaakt-versierd.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'terracotta-wave-ankara': ['https://images.pexels.com/photos/34516694/pexels-photo-34516694.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'ivory-cord-lace': ['https://images.pexels.com/photos/35993317/pexels-photo-35993317/free-photo-of-latar-belakang-pola-renda-putih-yang-rumit.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'lilac-french-lace': ['https://images.pexels.com/photos/6571744/pexels-photo-6571744.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'scarlet-voile-lace': ['https://images.pexels.com/photos/7794330/pexels-photo-7794330.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'champagne-beaded-lace': ['https://images.pexels.com/photos/6276032/pexels-photo-6276032.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'blush-aso-ebi-lace': ['https://images.pexels.com/photos/19122005/pexels-photo-19122005/free-photo-of-bride-in-a-lace-wedding-dress.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'pure-white-swiss-voile': ['https://images.pexels.com/photos/12008080/pexels-photo-12008080.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'gold-thread-wedding-lace': ['https://images.pexels.com/photos/7232413/pexels-photo-7232413.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'mint-celebration-lace': ['https://images.pexels.com/photos/33425290/pexels-photo-33425290.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'charcoal-senator-wool': ['https://images.pexels.com/photos/6766383/pexels-photo-6766383.jpeg?auto=compress&cs=tinysrgb&w=480', "https://videos.pexels.com/video-files/7677180/7677180-sd_640_360_25fps.mp4"],
+  'emerald-senator-cashmere': ['https://images.pexels.com/photos/7232401/pexels-photo-7232401.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'plum-senator-stripe': ['https://images.pexels.com/photos/7676882/pexels-photo-7676882.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'sand-senator-linen': ['https://images.pexels.com/photos/6843276/pexels-photo-6843276.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'indigo-adire-eleko': ['https://images.pexels.com/photos/6850545/pexels-photo-6850545.jpeg?auto=compress&cs=tinysrgb&w=480', "https://videos.pexels.com/video-files/6843769/6843769-sd_360_640_25fps.mp4"],
+  'sky-adire-oniko': ['https://images.pexels.com/photos/6850542/pexels-photo-6850542.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'deep-river-adire': ['https://images.pexels.com/photos/7676883/pexels-photo-7676883.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'teal-adire-batik': ['https://images.pexels.com/photos/32912677/pexels-photo-32912677.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'rose-silk-satin': ['https://images.pexels.com/photos/1184046/pexels-photo-1184046.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+  'jade-silk-chiffon': ['https://images.pexels.com/photos/35974685/pexels-photo-35974685/free-photo-of-zarif-dokulu-gur-yesil-kadife-kumas.jpeg?auto=compress&cs=tinysrgb&w=480', "https://videos.pexels.com/video-files/7677269/7677269-sd_640_360_25fps.mp4"],
+  'amber-satin-glow': ['https://images.pexels.com/photos/4938324/pexels-photo-4938324.jpeg?auto=compress&cs=tinysrgb&w=480', "https://videos.pexels.com/video-files/7677252/7677252-sd_640_360_25fps.mp4"],
+  'silver-silk-organza': ['https://images.pexels.com/photos/6920410/pexels-photo-6920410.jpeg?auto=compress&cs=tinysrgb&w=480', null],
+};
+const CAMPAIGN_MEDIA = { // campaign title -> photo_url
+  "Wedding Season Edit": 'https://images.pexels.com/photos/11068642/pexels-photo-11068642.jpeg?auto=compress&cs=tinysrgb&w=480',
+  "Sponsored: Maison Lace": 'https://images.pexels.com/photos/6276032/pexels-photo-6276032.jpeg?auto=compress&cs=tinysrgb&w=480',
+  "How to choose Ankara": 'https://images.pexels.com/photos/530353/pexels-photo-530353.jpeg?auto=compress&cs=tinysrgb&w=480',
+  "Meet Kola Ankara House": 'https://images.pexels.com/photos/35633192/pexels-photo-35633192/free-photo-of-colorful-african-fabrics-displayed-at-market.jpeg?auto=compress&cs=tinysrgb&w=480',
+  "Christmas Silk Offer": 'https://images.pexels.com/photos/8793882/pexels-photo-8793882.jpeg?auto=compress&cs=tinysrgb&w=480',
+  "Style inspiration: senator sets": 'https://images.pexels.com/photos/6766383/pexels-photo-6766383.jpeg?auto=compress&cs=tinysrgb&w=480',
+};
+const HERO_IMAGE = 'https://images.pexels.com/photos/35633192/pexels-photo-35633192/free-photo-of-colorful-african-fabrics-displayed-at-market.jpeg?auto=compress&cs=tinysrgb&w=480'; // African wax-print fabrics at market (Pexels 35633192)
+
+function seedStockMedia(db) {
+  // Migration-safe: add campaigns.image_url to pre-existing databases.
+  const cols = db.prepare('PRAGMA table_info(campaigns)').all().map(c => c.name);
+  if (!cols.includes('image_url')) db.exec('ALTER TABLE campaigns ADD COLUMN image_url TEXT');
+  const ins = db.prepare(`INSERT INTO media_assets(material_id,vendor_id,original_path,preview_path,webm_path,mp4_path,status)
+    VALUES(?,?,'seed:pexels-stock',?,NULL,?,'ready')`);
+  for (const [slug, [photo, video]] of Object.entries(STOCK_MEDIA)) {
+    const mat = db.prepare('SELECT id,vendor_id FROM materials WHERE slug=?').get(slug);
+    if (!mat) continue;
+    // Only seed when the material has no media at all, so vendor uploads win.
+    if (db.prepare('SELECT COUNT(*) c FROM media_assets WHERE material_id=?').get(mat.id).c > 0) continue;
+    ins.run(mat.id, mat.vendor_id, photo, video);
+  }
+  for (const [title, url] of Object.entries(CAMPAIGN_MEDIA))
+    db.prepare('UPDATE campaigns SET image_url=? WHERE title=? AND (image_url IS NULL OR image_url=\'\')').run(url, title);
+}
+
 function seed(db) {
   if (db.prepare('SELECT COUNT(*) c FROM users').get().c > 0) return;
   const insUser = db.prepare('INSERT INTO users(name,email,phone,password_hash,role) VALUES(?,?,?,?,?)');
@@ -120,6 +181,7 @@ function openDb(file) {
   const db = new DatabaseSync(dbPath);
   db.exec(SCHEMA);
   seed(db);
+  seedStockMedia(db);
   return db;
 }
 function getSettings(db) {
@@ -127,4 +189,4 @@ function getSettings(db) {
   for (const r of db.prepare('SELECT key,value FROM settings').all()) out[r.key] = r.value;
   return out;
 }
-module.exports = { openDb, getSettings };
+module.exports = { openDb, getSettings, STOCK_MEDIA, HERO_IMAGE };

@@ -27,7 +27,7 @@ const io = new IntersectionObserver(entries => {
 }, { rootMargin: mode === 'saver' ? '0px' : '200px', threshold: 0.35 });
 function refreshAnimations() {
   let playing = 0;
-  document.querySelectorAll('.fabric-pattern, .tile video').forEach(el => {
+  document.querySelectorAll('.fabric-pattern, .fabric-photo, .tile video').forEach(el => {
     const tile = el.closest('.tile, #drawer');
     const should = tile && visibleTiles.has(tile) && playing < MAX_ANIM();
     if (el.tagName === 'VIDEO') {
@@ -55,15 +55,24 @@ function patternStyle(m) {
   return `background-image:${layers[m.pattern_type] || layers.ankara};background-color:${a}`;
 }
 const RATIOS = ['ratio-tall', 'ratio-med', 'ratio-square', 'ratio-med', 'ratio-tall', 'ratio-wide'];
+// Real stock/vendor media: photo is the static preview (lazy, ~480px), Ken Burns
+// pan/zoom runs only while the tile is active (same caps as pattern animation),
+// a real video plays instead when one exists. CSS pattern stays underneath as
+// the fallback if a photo fails to load.
+const sized = (url, w) => url && url.includes('images.pexels.com') ? url.replace(/([?&])w=\d+/, '$1w=' + w) : url;
+const videoSrc = m => m.media && (m.media.mp4_path || m.media.webm_path);
+const photoImg = (m, w, cls = 'fabric-photo') => m.media && m.media.preview_path
+  ? `<img class="${cls}" src="${esc(sized(m.media.preview_path, w))}" alt="${esc(m.name)} — ${esc(m.colour)} ${esc(m.pattern)} fabric" loading="lazy" decoding="async" onerror="this.remove()">` : '';
 function fabricTile(m, i = 0) {
-  const media = m.media && m.media.webm_path
-    ? `<video muted loop playsinline preload="none" data-src="${esc(m.media.webm_path)}" poster="${esc(m.media.preview_path || '')}" aria-label="${esc(m.name)} animated preview"></video>`
-    : `<div class="fabric-pattern ${RATIOS[i % RATIOS.length]}" style="${patternStyle(m)};height:100%" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} fabric"></div>`;
+  const ratio = RATIOS[i % RATIOS.length];
+  const inner = videoSrc(m)
+    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(m.media.preview_path || '')}" aria-label="${esc(m.name)} animated preview"></video>`
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} fabric"></div>${photoImg(m, 480)}`;
   return `<article class="tile" data-material="${m.id}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
     <button class="fav" data-fav="${m.id}" aria-pressed="${favourites.has(m.id)}" aria-label="Favourite ${esc(m.name)}">
       <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.9 1.2 5.8 3.4C13.9 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z"/></svg>
     </button>
-    <div class="fabric ${m.media ? RATIOS[i % RATIOS.length] : ''}">${media}</div>
+    <div class="fabric ${ratio}">${inner}</div>
     <div class="info"><h3>${esc(m.name)}</h3>
       <div class="meta">${esc(m.colour)} · ${esc(m.pattern)} · ${esc(m.vendor_name || '')}</div>
       <div class="price">${naira(m.price)} <small>per ${esc(m.unit)} · min ${m.min_quantity} · ${m.stock > 0 ? m.stock + ' ' + esc(m.unit) + ' available' : 'out of stock'}</small></div>
@@ -72,7 +81,7 @@ function fabricTile(m, i = 0) {
 function promoTile(c) {
   const label = c.sponsored ? '<span class="tag sponsored">Sponsored</span>' : `<span class="tag">${esc(c.tile_type.replace('_', ' '))}</span>`;
   return `<article class="tile promo-tile" data-campaign="${c.id}">
-    <div class="fabric fabric-pattern" style="${patternStyle({ palette: c.palette, pattern_type: 'ankara' })}"></div>
+    <div class="fabric"><div class="fabric-pattern" style="${patternStyle({ palette: c.palette, pattern_type: 'ankara' })}"></div>${c.image_url ? `<img class="fabric-photo" src="${esc(sized(c.image_url, 480))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
     <div class="info">${label}<h3>${esc(c.title)}</h3><p class="meta">${esc(c.body || '')}</p></div></article>`;
 }
 async function api(path, opts = {}) {
@@ -98,7 +107,7 @@ async function viewHome() {
   const d = homeCache || (homeCache = await api('/api/home'));
   const cats = await api('/api/categories');
   app.innerHTML = `
-  <section class="hero"><p class="eyebrow">The animated textile marketplace</p>
+  <section class="hero" ${d.hero_image ? `style="background-image:linear-gradient(100deg,rgba(23,21,18,.92) 30%,rgba(23,21,18,.45)),url('${esc(sized(d.hero_image, 1200))}');background-size:cover;background-position:center"` : ''}><p class="eyebrow">The animated textile marketplace</p>
     <h1>Fabric, in motion. Collections, alive.</h1>
     <p>Browse curated collections from specialist Nigerian vendors — Ankara, lace, senator, adire and silk — as a living editorial showroom, light on your data.</p>
     <div class="chips">${cats.map(c => `<button class="chip" data-cat="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
@@ -106,7 +115,7 @@ async function viewHome() {
   <h2>Collections to explore</h2><p class="sub">Trending, new and sponsored collections from our vendors.</p>
   <section class="collections">${d.collections.map(c => `
     <a class="collection-card" href="#collection/${esc(c.slug)}">
-      <div class="cover fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>
+      <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} fabrics" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
       <div class="body">${c.sponsored ? '<span class="tag sponsored">Sponsored</span>' : c.featured ? '<span class="tag">Featured</span>' : ''}
       <h3>${esc(c.title)}</h3><div class="meta">by ${esc(c.vendor_name)} · ${c.material_count} materials · ${esc(c.season || '')}</div>
       <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>
@@ -132,6 +141,7 @@ async function viewCollection(slug) {
     <h2 style="margin-top:.2rem">${esc(c.title)}</h2>
     <p class="sub">by <strong>${esc(c.vendor_name)}</strong> · ${c.material_count} materials</p>
     <p>${esc(c.description || '')}</p>
+    ${c.cover_photo ? `<div class="collection-banner"><img src="${esc(sized(c.cover_photo, 900))}" alt="${esc(c.title)} fabrics" loading="lazy" decoding="async" onerror="this.parentElement.remove()"></div>` : ''}
     <section class="masonry" aria-label="${esc(c.title)} gallery">
       ${d.tiles.map((t, i) => t.type === 'fabric' ? fabricTile(t.material, i) : promoTile(t.campaign)).join('')}
     </section>`;
@@ -182,9 +192,9 @@ let drawerMaterial = null, lastFocus = null;
 async function openMaterial(id) {
   const m = await api('/api/materials/' + id);
   drawerMaterial = m; lastFocus = document.activeElement;
-  const media = m.media && m.media.webm_path
-    ? `<video muted loop playsinline autoplay data-src="${esc(m.media.webm_path)}" src="${esc(m.media.webm_path)}" poster="${esc(m.media.preview_path || '')}"></video>`
-    : `<div class="fabric-pattern animating" style="${patternStyle(m)};height:100%" role="img" aria-label="${esc(m.name)} fabric pattern"></div>`;
+  const media = videoSrc(m)
+    ? `<video muted loop playsinline autoplay data-src="${esc(videoSrc(m))}" src="${esc(videoSrc(m))}" poster="${esc(m.media.preview_path || '')}"></video>`
+    : `<div class="fabric-pattern animating" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 900, 'fabric-photo animating')}`;
   $('#drawer-content').innerHTML = `
     <div class="fabric">${media}</div>
     <h2>${esc(m.name)}</h2>
@@ -379,7 +389,7 @@ async function viewVendor() {
   ${mats.map(m => `<tr><td>${esc(m.name)}</td><td>${naira(m.price)}/${esc(m.unit)}</td>
     <td><input type="number" step="0.5" value="${m.stock}" data-stock="${m.id}" style="width:80px" aria-label="Stock for ${esc(m.name)}"></td>
     <td>${esc(m.status)}</td>
-    <td>${m.media ? 'Ready' : `<label class="btn ghost">Upload GIF/video<input type="file" accept="image/gif,video/*" data-upload="${m.id}" hidden></label>`}</td>
+    <td>${m.media ? (m.media.original_path === 'seed:pexels-stock' ? 'Stock photo' : 'Your media') : 'Pattern only'} <label class="btn ghost">${m.media ? 'Replace' : 'Upload GIF/video'}<input type="file" accept="image/gif,video/*" data-upload="${m.id}" hidden></label></td>
     <td><button class="btn ghost" data-save-stock="${m.id}">Save stock</button>
     <button class="btn ghost" data-archive="${m.id}">Archive</button></td></tr>`).join('')}</table>
   <h2>Orders</h2>

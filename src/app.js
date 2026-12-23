@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { openDb, getSettings } = require('./db');
+const { openDb, getSettings, HERO_IMAGE } = require('./db');
 const { hashPassword, verifyPassword, newToken, tokenHash } = require('./auth');
 const { cartTotals, commission, validateQuantity, composeGallery, slugify } = require('./logic');
 const { processUpload } = require('./media');
@@ -69,7 +69,7 @@ function createApp(dbFile) {
       .run(type, ids.material_id || null, ids.collection_id || null, ids.vendor_id || null, ids.campaign_id || null);
   }
   const matView = m => m && ({ ...m, palette: JSON.parse(m.palette || '[]'),
-    media: db.prepare("SELECT preview_path,webm_path,mp4_path,status FROM media_assets WHERE material_id=? AND status='ready' ORDER BY id DESC LIMIT 1").get(m.id) || null });
+    media: db.prepare("SELECT preview_path,webm_path,mp4_path,status,original_path FROM media_assets WHERE material_id=? AND status='ready' ORDER BY id DESC LIMIT 1").get(m.id) || null });
   const MAT_SELECT = `SELECT m.*, v.shop_name vendor_name, v.slug vendor_slug, c.title collection_title, cat.name category_name
     FROM materials m JOIN vendors v ON v.id=m.vendor_id LEFT JOIN collections c ON c.id=m.collection_id LEFT JOIN categories cat ON cat.id=m.category_id`;
 
@@ -116,13 +116,13 @@ function createApp(dbFile) {
       // ---------- public catalogue ----------
       if (method === 'GET' && p === '/api/home') {
         const s = getSettings(db);
-        const collections = db.prepare(`SELECT c.*, v.shop_name vendor_name, (SELECT COUNT(*) FROM materials m WHERE m.collection_id=c.id AND m.status='active') material_count
+        const collections = db.prepare(`SELECT c.*, v.shop_name vendor_name, (SELECT COUNT(*) FROM materials m WHERE m.collection_id=c.id AND m.status='active') material_count, (SELECT ma.preview_path FROM materials cm JOIN media_assets ma ON ma.material_id=cm.id AND ma.status='ready' WHERE cm.collection_id=c.id AND cm.status='active' ORDER BY ma.id DESC LIMIT 1) cover_photo
           FROM collections c JOIN vendors v ON v.id=c.vendor_id WHERE c.status='published' AND v.status='approved' ORDER BY c.featured DESC, c.views DESC`).all();
         const vendors = db.prepare("SELECT * FROM vendors WHERE status='approved' ORDER BY featured DESC").all();
         const trending = db.prepare(MAT_SELECT + " WHERE m.status='active' ORDER BY m.views DESC LIMIT 12").all().map(matView);
         const fresh = db.prepare(MAT_SELECT + " WHERE m.status='active' ORDER BY m.id DESC LIMIT 12").all().map(matView);
         const campaigns = activeCampaigns();
-        return ok(res, { collections, vendors, trending, fresh, campaigns,
+        return ok(res, { collections, vendors, trending, fresh, campaigns, hero_image: HERO_IMAGE,
           settings: { delivery_fee: +s.delivery_fee, payment_bank_transfer: s.payment_bank_transfer === '1', payment_cod: s.payment_cod === '1', payment_paystack: s.payment_paystack === '1' && !!process.env.PAYSTACK_SECRET_KEY } });
       }
       function activeCampaigns() {
@@ -132,7 +132,7 @@ function createApp(dbFile) {
       }
       if (method === 'GET' && p === '/api/collections') {
         return ok(res, db.prepare(`SELECT c.*, v.shop_name vendor_name, cat.name category_name,
-          (SELECT COUNT(*) FROM materials m WHERE m.collection_id=c.id AND m.status='active') material_count
+          (SELECT COUNT(*) FROM materials m WHERE m.collection_id=c.id AND m.status='active') material_count, (SELECT ma.preview_path FROM materials cm JOIN media_assets ma ON ma.material_id=cm.id AND ma.status='ready' WHERE cm.collection_id=c.id AND cm.status='active' ORDER BY ma.id DESC LIMIT 1) cover_photo
           FROM collections c JOIN vendors v ON v.id=c.vendor_id LEFT JOIN categories cat ON cat.id=c.category_id
           WHERE c.status='published' AND v.status='approved' ORDER BY c.featured DESC, c.id DESC`).all());
       }
@@ -145,7 +145,8 @@ function createApp(dbFile) {
         event('collection_view', { collection_id: col.id, vendor_id: col.vendor_id });
         const materials = db.prepare(MAT_SELECT + " WHERE m.collection_id=? AND m.status='active' ORDER BY m.views DESC").all(col.id).map(matView);
         const promos = activeCampaigns().filter(c => !c.collection_id || c.collection_id === col.id);
-        return ok(res, { collection: { ...col, material_count: materials.length }, tiles: composeGallery(materials, promos) });
+        const cover = materials.find(m => m.media && m.media.preview_path);
+        return ok(res, { collection: { ...col, material_count: materials.length, cover_photo: cover ? cover.media.preview_path : null }, tiles: composeGallery(materials, promos) });
       }
       if (method === 'GET' && p === '/api/materials') {
         const q = url.searchParams;

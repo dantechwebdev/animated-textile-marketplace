@@ -67,6 +67,20 @@ test('seed catalogue: vendors, collections, materials, search', async () => {
   const col = await call('/api/collections/' + slug);
   assert.ok(col.data.data.tiles.some(t => t.type === 'fabric'));
 });
+test('seed materials carry real stock media', async () => {
+  const all = (await call('/api/materials')).data.data;
+  assert.equal(all.length, 28);
+  for (const m of all) {
+    assert.ok(m.media && /^https:\/\/images\.pexels\.com\//.test(m.media.preview_path), m.slug + ' photo');
+    assert.equal(m.media.original_path, 'seed:pexels-stock');
+  }
+  assert.equal(new Set(all.map(m => m.media.preview_path)).size, 28, 'distinct photo per material');
+  assert.equal(all.filter(m => m.media.mp4_path).length, 5, 'five materials have real video');
+  const home = (await call('/api/home')).data.data;
+  assert.ok(/^https:\/\/images\.pexels\.com\//.test(home.hero_image));
+  assert.ok(home.collections.every(c => c.cover_photo), 'collection covers');
+  assert.ok(home.campaigns.every(c => c.image_url), 'campaign tile photos');
+});
 test('auth, checkout creates multi-vendor order and decrements stock', async () => {
   const login = await call('/api/auth/login', { method: 'POST', body: { email: 'customer@aso.example', password: 'Customer123!' } });
   assert.equal(login.status, 200);

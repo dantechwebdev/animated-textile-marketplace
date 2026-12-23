@@ -15,7 +15,8 @@ Zero npm dependencies, by design (speed, zero install, low data):
   cookie sessions), `src/media.js` (ffmpeg pipeline), `src/logic.js`
   (pricing / commission / inventory / gallery composition — unit tested)
 - **Frontend:** vanilla HTML/CSS/JS SPA in `public/`, no build step, system
-  fonts, inline SVG icons, CSS-gradient animated fabric patterns (seed tiles
+  fonts, inline SVG icons, real stock fabric photography (Pexels) with
+  CSS-gradient patterns as fallback (seed tiles
   download no images at all)
 - **Database:** SQLite (WAL, foreign keys, indexes, transactions for orders)
   with users, vendors, categories, collections, materials, media assets,
@@ -97,7 +98,27 @@ preview 14 KB, WebM 87 KB, MP4 72 KB (targets: preview 10–30 KB,
 animation 100–250 KB).
 
 Initial homepage payload (HTML+CSS+JS, gzipped): **≈14.6 KB** — far under
-the ~1 MB showroom target; seed fabric tiles are pure CSS patterns.
+the ~1 MB showroom target. Photos are lazy-loaded per tile as they near the
+viewport, so they never block first paint.
+
+## Real fabric media (seed catalogue)
+
+All 28 seed materials carry a **real fabric photo** (28 distinct Pexels
+images, free licence — full provenance in [CREDITS.md](CREDITS.md)),
+referenced by CDN URL rather than committed binaries. Tiles serve `w=480`
+photos (~15–120 KB each, ≈50 KB average, verified by Content-Length) with
+`loading=lazy`; when a tile becomes active it gets a slow Ken Burns
+pan/zoom under the same Data Saver caps and reduced-motion rules as the
+pattern animation, and the CSS pattern remains underneath as an automatic
+fallback if a photo fails to load. Five materials also have a real looping
+SD MP4 (gold/green/black satin, yellow cloth, tie-dye) that plays only
+while on screen (`preload=none`). The homepage hero, collection covers and
+campaign/editorial tiles use real photos too; the inspection drawer shows
+the photo at `w=900` or the video. Seed media rows are marked
+`original_path='seed:pexels-stock'` and are backfilled into existing
+databases on boot; a vendor's own upload creates a newer asset row and
+takes precedence automatically (vendors see "Stock photo → Replace" in
+their dashboard).
 
 ## API overview
 
@@ -152,6 +173,6 @@ demo bank details before taking real orders.
 - [x] Automated tests pass (8/8); production config via env + Docker
 - [ ] **Partial:** Paystack needs live keys to transact (code complete,
       untested against the real API); voice/notifications/reviews and
-      collection cover uploads are not implemented; seed tiles use CSS
-      pattern animation until vendors upload real GIF/video media; not yet
+      collection cover uploads are not implemented (covers derive from
+      material photos); not yet
       deployed to a public URL
