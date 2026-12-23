@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: animated-textile-marketplace
+    runtime: node
+    plan: free
+    buildCommand: echo "no build step"
+    startCommand: node server.js
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SEED_ADMIN_PASSWORD
+        generateValue: true
+      - key: SEED_VENDOR_PASSWORD
+        generateValue: true
+      - key: SEED_CUSTOMER_PASSWORD
+        generateValue: true

@@ -483,6 +483,7 @@ function createApp(dbFile) {
   }
   const server = http.createServer(handle);
   server.db = db;
+  server.handle = handle;
   return server;
 }
 module.exports = { createApp };
