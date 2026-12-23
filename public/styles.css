@@ -416,3 +416,12 @@ main h2,main section[id],.inspect,.shop-head,.related-heading{scroll-margin-top:
   .buy-actions{margin:.75rem 0 .55rem}
   .inspect-fabric{max-height:calc(100vh - 196px)}
 }
+
+/* Product inspection: clean motion preview + supporting angle photographs. */
+.inspect-thumbnails{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem;margin:.8rem 0 1rem}
+.inspect-thumb{display:block;padding:0;border:1px solid var(--line);background:#e4ded2;aspect-ratio:1.12;overflow:hidden;cursor:pointer;opacity:.82;transition:opacity .2s,border-color .2s}
+.inspect-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.inspect-thumb:hover,.inspect-thumb.selected{opacity:1;border-color:var(--gold)}
+.inspect-fabric{touch-action:pan-y}
+.inspect-fabric video{pointer-events:none}
+@media(max-width:480px){.inspect-thumbnails{gap:.45rem}.inspect-thumb{aspect-ratio:1}}
