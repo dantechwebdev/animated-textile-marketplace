@@ -56,15 +56,38 @@ Homepage hero and the "Meet Kola Ankara House" tile reuse photo 35633192
 | Campaign: Christmas Silk Offer | 8793882 |
 | Campaign: Style inspiration: senator sets | 6766383 |
 
-## Videos (SD MP4, play only while the tile is on screen)
+## Videos (28 distinct SD MP4s, one per material; `preload=none`, load on hover/active)
 
 | Material slug | Pexels video | Creator | File |
 |---|---|---|---|
-| amber-satin-glow | [7677252](https://www.pexels.com/video/7677252/) gold silk cloth | Mikhail Nilov | sd 640×360, ~1.7 MB |
-| jade-silk-chiffon | [7677269](https://www.pexels.com/video/7677269/) green satin fabric | Pexels contributor | sd 640×360, ~2.3 MB |
-| charcoal-senator-wool | [7677180](https://www.pexels.com/video/7677180/) black silky fabric | Pexels contributor | sd 640×360, ~1.9 MB |
+| sunburst-ankara | [8485240](https://www.pexels.com/video/8485240/) colourful fabric | Pexels contributor | sd 640×360, ~1.2 MB |
+| royal-peacock-ankara | [6201013](https://www.pexels.com/video/6201013/) couple in traditional clothes | Askar Abayev | sd 360×640, ~0.5 MB |
+| crimson-bloom-ankara | [4824109](https://www.pexels.com/video/4824109/) colourful fabric | Pexels contributor | sd 640×360, ~0.9 MB |
 | golden-hour-ankara | [18367134](https://www.pexels.com/video/18367134/) yellow fabric fluttering | ulrich Keutchatang | sd 640×360, ~1.1 MB |
+| heritage-diamond-ankara | [5706321](https://www.pexels.com/video/5706321/) Mexican textile | Pexels contributor | sd 640×360, ~0.3 MB |
+| indigo-story-ankara | [7792709](https://www.pexels.com/video/7792709/) colourful fabric | Pexels contributor | sd 640×360, ~1.4 MB |
+| festive-stripe-ankara | [4972505](https://www.pexels.com/video/4972505/) handmade traditional cotton | Pexels contributor | sd 640×360, ~0.7 MB |
+| terracotta-wave-ankara | [5452973](https://www.pexels.com/video/5452973/) sewing colourful fabric | Anna Korecká | sd 640×360, ~1.6 MB |
+| ivory-cord-lace | [2527845](https://www.pexels.com/video/2527845/) lace fabric | Pexels contributor | sd 640×360, ~1.2 MB |
+| lilac-french-lace | [6424082](https://www.pexels.com/video/6424082/) lace fabric | Pexels contributor | sd 640×360, ~0.8 MB |
+| scarlet-voile-lace | [7677156](https://www.pexels.com/video/7677156/) red silk fabric | Mikhail Nilov | sd 640×360, ~0.4 MB |
+| champagne-beaded-lace | [7233693](https://www.pexels.com/video/7233693/) lace/abstract fabric | Artem Podrez | sd 640×360, ~0.7 MB |
+| blush-aso-ebi-lace | [15956828](https://www.pexels.com/video/15956828/) bride in white wedding dress | Ali Alcántara | sd 360×640, ~0.4 MB |
+| pure-white-swiss-voile | [4110281](https://www.pexels.com/video/4110281/) lace fabric | Pexels contributor | sd 640×360, ~0.6 MB |
+| gold-thread-wedding-lace | [7430072](https://www.pexels.com/video/7430072/) gold silk fabric | alleksana | sd 640×360, ~1.3 MB |
+| mint-celebration-lace | [6424122](https://www.pexels.com/video/6424122/) lace fabric | Pexels contributor | sd 640×360, ~0.8 MB |
+| charcoal-senator-wool | [7677180](https://www.pexels.com/video/7677180/) black silky fabric | Pexels contributor | sd 640×360, ~1.8 MB |
+| emerald-senator-cashmere | [7677811](https://www.pexels.com/video/7677811/) emerald silk fabric | Mikhail Nilov | sd 360×640, ~0.4 MB |
+| plum-senator-stripe | [7677187](https://www.pexels.com/video/7677187/) maroon silk cloth | Mikhail Nilov | sd 640×360, ~1.4 MB |
+| sand-senator-linen | [6766758](https://www.pexels.com/video/6766758/) tailor checking fabric | Tima Miroshnichenko | sd 640×360, ~0.8 MB |
 | indigo-adire-eleko | [6843769](https://www.pexels.com/video/6843769/) holding tie-dye cloth | Teona Swift | sd 360×640, ~0.6 MB |
+| sky-adire-oniko | [6843788](https://www.pexels.com/video/6843788/) shibori clothespins, indigo | Teona Swift | sd 360×640, ~0.4 MB |
+| deep-river-adire | [6842633](https://www.pexels.com/video/6842633/) indigo tie-dye texture | Teona Swift | sd 360×640, ~0.4 MB |
+| teal-adire-batik | [6842005](https://www.pexels.com/video/6842005/) tied fabrics for tie-dye | Teona Swift | sd 360×640, ~0.5 MB |
+| rose-silk-satin | [7234135](https://www.pexels.com/video/7234135/) pink satin fabric | Artem Podrez | sd 360×640, ~0.3 MB |
+| jade-silk-chiffon | [7677269](https://www.pexels.com/video/7677269/) green satin fabric | Pexels contributor | sd 640×360, ~2.2 MB |
+| amber-satin-glow | [7677252](https://www.pexels.com/video/7677252/) gold silk cloth | Mikhail Nilov | sd 640×360, ~1.6 MB |
+| silver-silk-organza | [7677260](https://www.pexels.com/video/7677260/) shimmering silk cloth | Mikhail Nilov | sd 640×360, ~0.8 MB |
 
 ## Replacing seed media
 

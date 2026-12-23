@@ -110,9 +110,11 @@ photos (~15–120 KB each, ≈50 KB average, verified by Content-Length) with
 `loading=lazy`; when a tile becomes active it gets a slow Ken Burns
 pan/zoom under the same Data Saver caps and reduced-motion rules as the
 pattern animation, and the CSS pattern remains underneath as an automatic
-fallback if a photo fails to load. Five materials also have a real looping
-SD MP4 (gold/green/black satin, yellow cloth, tie-dye) that plays only
-while on screen (`preload=none`). The homepage hero, collection covers and
+fallback if a photo fails to load. Every material also has its own real
+looping SD MP4 (28 distinct fabric videos: Ankara/market and sewing clips,
+lace and bridal, senator tailoring and plain cloth, adire tie-dye, coloured
+silk/satin) with `preload=none`, so it only downloads when the tile is
+hovered/active. The homepage hero, collection covers and
 campaign/editorial tiles use real photos too; the inspection drawer shows
 the photo at `w=900` or the video. Seed media rows are marked
 `original_path='seed:pexels-stock'` and are backfilled into existing

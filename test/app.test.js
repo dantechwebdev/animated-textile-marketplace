@@ -75,7 +75,9 @@ test('seed materials carry real stock media', async () => {
     assert.equal(m.media.original_path, 'seed:pexels-stock');
   }
   assert.equal(new Set(all.map(m => m.media.preview_path)).size, 28, 'distinct photo per material');
-  assert.equal(all.filter(m => m.media.mp4_path).length, 5, 'five materials have real video');
+  assert.equal(all.filter(m => m.media.mp4_path).length, 28, 'every material has a real video');
+  for (const m of all) assert.ok(/^https:\/\/videos\.pexels\.com\//.test(m.media.mp4_path), m.slug + ' video');
+  assert.equal(new Set(all.map(m => m.media.mp4_path)).size, 28, 'distinct video per material');
   const home = (await call('/api/home')).data.data;
   assert.ok(/^https:\/\/images\.pexels\.com\//.test(home.hero_image));
   assert.ok(home.collections.every(c => c.cover_photo), 'collection covers');

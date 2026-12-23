@@ -52,14 +52,15 @@ h2{font-family:var(--serif);font-weight:500;font-size:clamp(1.4rem,4vw,2rem);mar
 .ratio-tall{aspect-ratio:3/4.4}.ratio-med{aspect-ratio:3/3.4}.ratio-square{aspect-ratio:1/1}.ratio-wide{aspect-ratio:4/3}
 @keyframes drift{from{background-position:0 0,0 0,0 0}to{background-position:120px 60px,-80px 40px,60px -60px}}
 .fabric-pattern{background-size:120px 120px,80px 80px,60px 60px}
-.fabric-pattern.animating{animation:drift 7s linear infinite alternate}
-@keyframes kenburns{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-2%)}}
-.fabric-photo.animating{animation:kenburns 9s ease-in-out infinite alternate;will-change:transform}
 .tile{transition:box-shadow .25s ease,border-color .25s ease}
 .tile.hovered{border-color:var(--gold,#c49a3f);box-shadow:0 10px 28px rgba(33,29,24,.22)}
+.fabric{position:relative}
+.play-badge{position:absolute;right:.55rem;bottom:.55rem;width:30px;height:30px;border-radius:50%;background:rgba(20,16,12,.62);display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity .2s ease}
+.play-badge svg{width:15px;height:15px;fill:#fff;margin-left:2px}
+.tile.hovered .play-badge{opacity:0}
 .collection-banner{height:220px;border-radius:18px;overflow:hidden;margin:1rem 0}
 .collection-banner img{width:100%;height:100%;object-fit:cover;display:block}
-@media(prefers-reduced-motion:reduce){.fabric-pattern.animating,.fabric-photo.animating{animation:none}html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 /* drawer / cart / modal */
 #drawer-backdrop{position:fixed;inset:0;background:rgba(20,17,13,.55);z-index:50}
 #drawer,#cart-panel{position:fixed;top:0;right:0;height:100dvh;width:min(440px,94vw);background:var(--paper);z-index:60;overflow:auto;padding:1.2rem;box-shadow:-12px 0 40px rgba(0,0,0,.25)}

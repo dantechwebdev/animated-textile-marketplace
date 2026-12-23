@@ -17,19 +17,12 @@ if (!localStorage.getItem('aso-mode') && navigator.connection) {
 }
 const modeSel = $('#data-mode'); modeSel.value = mode;
 modeSel.addEventListener('change', () => { mode = modeSel.value; localStorage.setItem('aso-mode', mode); refreshAnimations(); toast('Data mode: ' + modeSel.selectedOptions[0].text); });
-const MAX_ANIM = () => reducedMotion ? 0 : mode === 'saver' ? 2 : mode === 'balanced' ? 5 : 10;
-const visibleTiles = new Set();
-// Tiles under the mouse (or keyboard-focused) animate immediately and keep
-// animating for as long as the pointer stays on them — including while the
-// page scrolls beneath a stationary mouse — ahead of scroll-triggered tiles
-// and regardless of the simultaneous-animation cap. Reduced-motion still wins.
+// Hover-to-play product videos: tiles are static (photo poster) until the
+// mouse moves onto a product tile; then that product's video loops for as
+// long as the pointer stays on the tile — including while scrolling — and
+// stops and resets the moment the mouse leaves. No general/scroll animation.
+// Keyboard focus behaves like hover. Reduced-motion disables hover playback.
 const hoveredTiles = new Set();
-const io = new IntersectionObserver(entries => {
-  for (const e of entries) {
-    if (e.isIntersecting) visibleTiles.add(e.target); else visibleTiles.delete(e.target);
-  }
-  refreshAnimations();
-}, { rootMargin: mode === 'saver' ? '0px' : '200px', threshold: 0.35 });
 function setHovered(tile, on) {
   if (!tile) return;
   if (on) hoveredTiles.add(tile); else hoveredTiles.delete(tile);
@@ -53,30 +46,19 @@ document.addEventListener('focusout', e => {
 });
 document.addEventListener('mouseleave', () => { hoveredTiles.forEach(t => t.classList.remove('hovered')); hoveredTiles.clear(); refreshAnimations(); });
 function refreshAnimations() {
-  let playing = 0;
-  const els = [...document.querySelectorAll('.fabric-pattern, .fabric-photo, .tile video')];
-  // Hovered/focused tiles first so they always win a slot.
-  els.sort((a, b) => {
-    const ha = hoveredTiles.has(a.closest('.tile')) ? 0 : 1;
-    const hb = hoveredTiles.has(b.closest('.tile')) ? 0 : 1;
-    return ha - hb;
-  });
-  els.forEach(el => {
-    const tile = el.closest('.tile, #drawer');
-    const hovered = tile && hoveredTiles.has(tile);
-    const should = tile && !reducedMotion && (hovered || (visibleTiles.has(tile) && playing < MAX_ANIM()));
-    if (el.tagName === 'VIDEO') {
-      if (should) { if (!el.src && el.dataset.src) el.src = el.dataset.src; el.play().catch(()=>{}); playing++; }
-      else el.pause();
-    } else {
-      el.classList.toggle('animating', !!should);
-      if (should) playing++;
+  document.querySelectorAll('.tile video').forEach(el => {
+    const tile = el.closest('.tile');
+    if (tile && hoveredTiles.has(tile) && !reducedMotion) {
+      if (!el.src && el.dataset.src) el.src = el.dataset.src;
+      el.loop = true;
+      if (el.paused) el.play().catch(() => {});
+    } else if (!el.paused || el.currentTime > 0) {
+      el.pause();
+      try { el.currentTime = 0; } catch (_) {}
     }
   });
 }
-function observeTiles(root = document) {
-  root.querySelectorAll('.tile, #drawer').forEach(t => io.observe(t));
-}
+function observeTiles() { /* hover-to-play needs no scroll observer */ }
 // Rich fabric pattern from palette + type, pure CSS gradients (no image download).
 function patternStyle(m) {
   const [a, b, c] = m.palette && m.palette.length ? m.palette : ['#7d3c98', '#f5b041', '#148f77'];
@@ -101,7 +83,7 @@ const photoImg = (m, w, cls = 'fabric-photo') => m.media && m.media.preview_path
 function fabricTile(m, i = 0) {
   const ratio = RATIOS[i % RATIOS.length];
   const inner = videoSrc(m)
-    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(m.media.preview_path || '')}" aria-label="${esc(m.name)} animated preview"></video>`
+    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — hover to play"></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} fabric"></div>${photoImg(m, 480)}`;
   return `<article class="tile" data-material="${m.id}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
     <button class="fav" data-fav="${m.id}" aria-pressed="${favourites.has(m.id)}" aria-label="Favourite ${esc(m.name)}">
@@ -229,7 +211,7 @@ async function openMaterial(id) {
   drawerMaterial = m; lastFocus = document.activeElement;
   const media = videoSrc(m)
     ? `<video muted loop playsinline autoplay data-src="${esc(videoSrc(m))}" src="${esc(videoSrc(m))}" poster="${esc(m.media.preview_path || '')}"></video>`
-    : `<div class="fabric-pattern animating" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 900, 'fabric-photo animating')}`;
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 900)}`;
   $('#drawer-content').innerHTML = `
     <div class="fabric">${media}</div>
     <h2>${esc(m.name)}</h2>
@@ -541,7 +523,7 @@ async function viewAdmin() {
 }
 // ---------- router ----------
 async function route() {
-  visibleTiles.clear();
+  hoveredTiles.clear();
   const hash = location.hash || '#/';
   try {
     if (hash === '#/' || hash === '#') await viewHome();
