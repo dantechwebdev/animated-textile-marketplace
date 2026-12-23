@@ -300,10 +300,8 @@ async function viewMaterial(slug) {
   const out = availCls === 'out';
   const video = videoSrc(m);
   const media = video
-    ? `<video id="inspect-video" muted loop playsinline preload="none" data-src="${esc(video)}"
-         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>
-       <button type="button" class="play-toggle" id="inspect-play" aria-label="Play material video">
-         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the material move</span></button>`
+    ? `<video id="inspect-video" muted loop playsinline controls preload="none" data-src="${esc(video)}"
+         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} material pattern"></div>${photoImg(m, 1200)}`;
   app.innerHTML = `
   <p class="crumbs"><a href="#/">Marketplace</a> ${m.collection_slug ? `· <a href="#collection/${esc(m.collection_slug)}">${esc(m.collection_title)}</a>` : ''} · ${esc(m.category_name || '')}</p>
@@ -349,27 +347,22 @@ async function viewMaterial(slug) {
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
 
-  // Product inspection video is manual-play only; gallery hover rules do not apply.
+  // Product inspection uses native video controls; no promotional overlay.
   const vid = $('#inspect-video');
   if (vid) {
-    const playBtn = $('#inspect-play');
-    const play = () => {
-      if (reducedMotion) return;
+    vid.addEventListener('play', () => {
       if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
-      vid.play().then(() => {
-        playBtn.classList.add('playing');
-        playBtn.querySelector('span').textContent = 'Pause preview';
-        playBtn.setAttribute('aria-label', 'Pause material video');
-      }).catch(() => {});
-    };
-    const stop = () => {
-      vid.pause();
-      playBtn.classList.remove('playing');
-      playBtn.querySelector('span').textContent = 'Watch the material move';
-      playBtn.setAttribute('aria-label', 'Play material video');
-    };
-    // Inspection media is opt-in too: only its explicit control can play it.
-    playBtn.addEventListener('click', () => vid.paused ? play() : stop());
+    }, { once: true });
+    // Load the source when the customer deliberately starts playback.
+    vid.addEventListener('click', () => {
+      if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
+    });
+    vid.addEventListener('play', () => {
+      if (!vid.src && vid.dataset.src) {
+        vid.src = vid.dataset.src;
+        vid.play().catch(() => {});
+      }
+    });
   }
 
   let chosenQty = null;
