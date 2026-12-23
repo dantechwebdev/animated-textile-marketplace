@@ -871,8 +871,8 @@ async function viewAdmin() {
 }
 // ---------- router ----------
 async function route() {
-  hoveredTiles.forEach(t => t.classList.remove('hovered'));
-  hoveredTiles.clear();
+  [...activeTiles].forEach(t => t.classList.remove('hovered'));
+  activeTiles.clear();
   refreshAnimations();
   const hash = location.hash || '#/';
   try {
