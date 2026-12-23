@@ -55,6 +55,8 @@ h2{font-family:var(--serif);font-weight:500;font-size:clamp(1.4rem,4vw,2rem);mar
 .fabric-pattern.animating{animation:drift 7s linear infinite alternate}
 @keyframes kenburns{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.14) translate(-2.5%,-2%)}}
 .fabric-photo.animating{animation:kenburns 9s ease-in-out infinite alternate;will-change:transform}
+.tile{transition:box-shadow .25s ease,border-color .25s ease}
+.tile.hovered{border-color:var(--gold,#c49a3f);box-shadow:0 10px 28px rgba(33,29,24,.22)}
 .collection-banner{height:220px;border-radius:18px;overflow:hidden;margin:1rem 0}
 .collection-banner img{width:100%;height:100%;object-fit:cover;display:block}
 @media(prefers-reduced-motion:reduce){.fabric-pattern.animating,.fabric-photo.animating{animation:none}html{scroll-behavior:auto}}

@@ -19,17 +19,52 @@ const modeSel = $('#data-mode'); modeSel.value = mode;
 modeSel.addEventListener('change', () => { mode = modeSel.value; localStorage.setItem('aso-mode', mode); refreshAnimations(); toast('Data mode: ' + modeSel.selectedOptions[0].text); });
 const MAX_ANIM = () => reducedMotion ? 0 : mode === 'saver' ? 2 : mode === 'balanced' ? 5 : 10;
 const visibleTiles = new Set();
+// Tiles under the mouse (or keyboard-focused) animate immediately and keep
+// animating for as long as the pointer stays on them — including while the
+// page scrolls beneath a stationary mouse — ahead of scroll-triggered tiles
+// and regardless of the simultaneous-animation cap. Reduced-motion still wins.
+const hoveredTiles = new Set();
 const io = new IntersectionObserver(entries => {
   for (const e of entries) {
     if (e.isIntersecting) visibleTiles.add(e.target); else visibleTiles.delete(e.target);
   }
   refreshAnimations();
 }, { rootMargin: mode === 'saver' ? '0px' : '200px', threshold: 0.35 });
+function setHovered(tile, on) {
+  if (!tile) return;
+  if (on) hoveredTiles.add(tile); else hoveredTiles.delete(tile);
+  tile.classList.toggle('hovered', on);
+  refreshAnimations();
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType === 'touch') return;
+  const tile = e.target.closest && e.target.closest('.tile');
+  if (tile && !hoveredTiles.has(tile)) setHovered(tile, true);
+});
+document.addEventListener('pointerout', e => {
+  if (e.pointerType === 'touch') return;
+  const tile = e.target.closest && e.target.closest('.tile');
+  if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) setHovered(tile, false);
+});
+document.addEventListener('focusin', e => { const t = e.target.closest && e.target.closest('.tile'); if (t) setHovered(t, true); });
+document.addEventListener('focusout', e => {
+  const t = e.target.closest && e.target.closest('.tile');
+  if (t && !(e.relatedTarget && t.contains(e.relatedTarget)) && !t.matches(':hover')) setHovered(t, false);
+});
+document.addEventListener('mouseleave', () => { hoveredTiles.forEach(t => t.classList.remove('hovered')); hoveredTiles.clear(); refreshAnimations(); });
 function refreshAnimations() {
   let playing = 0;
-  document.querySelectorAll('.fabric-pattern, .fabric-photo, .tile video').forEach(el => {
+  const els = [...document.querySelectorAll('.fabric-pattern, .fabric-photo, .tile video')];
+  // Hovered/focused tiles first so they always win a slot.
+  els.sort((a, b) => {
+    const ha = hoveredTiles.has(a.closest('.tile')) ? 0 : 1;
+    const hb = hoveredTiles.has(b.closest('.tile')) ? 0 : 1;
+    return ha - hb;
+  });
+  els.forEach(el => {
     const tile = el.closest('.tile, #drawer');
-    const should = tile && visibleTiles.has(tile) && playing < MAX_ANIM();
+    const hovered = tile && hoveredTiles.has(tile);
+    const should = tile && !reducedMotion && (hovered || (visibleTiles.has(tile) && playing < MAX_ANIM()));
     if (el.tagName === 'VIDEO') {
       if (should) { if (!el.src && el.dataset.src) el.src = el.dataset.src; el.play().catch(()=>{}); playing++; }
       else el.pause();
