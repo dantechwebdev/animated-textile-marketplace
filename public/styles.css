@@ -336,3 +336,7 @@ footer strong{font-family:var(--serif);font-size:1.35rem;font-weight:400;letter-
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
   .tile.hovered{transform:none}
 }
+
+/* Touch video preview: horizontal swipes activate playback without blocking vertical scroll. */
+.tile[data-material] .fabric{touch-action:pan-y}
+.tile[data-material] .fabric video{pointer-events:none}
