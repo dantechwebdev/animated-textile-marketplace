@@ -1,0 +1,130 @@
+'use strict';
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('node:fs');
+const path = require('node:path');
+const { hashPassword } = require('./auth');
+const { slugify } = require('./logic');
+
+const SCHEMA = `
+PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, phone TEXT, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('customer','vendor','admin')), created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS vendors(id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), shop_name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, speciality TEXT, description TEXT, location TEXT, phone TEXT, status TEXT DEFAULT 'approved' CHECK(status IN ('pending','approved','suspended')), featured INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, slug TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, vendor_id INTEGER NOT NULL REFERENCES vendors(id), category_id INTEGER REFERENCES categories(id), title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, description TEXT, season TEXT, status TEXT DEFAULT 'published' CHECK(status IN ('draft','published')), featured INTEGER DEFAULT 0, sponsored INTEGER DEFAULT 0, views INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS materials(id INTEGER PRIMARY KEY, vendor_id INTEGER NOT NULL REFERENCES vendors(id), collection_id INTEGER REFERENCES collections(id), category_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, description TEXT, colour TEXT, pattern TEXT, pattern_type TEXT DEFAULT 'ankara', palette TEXT DEFAULT '[]', price INTEGER NOT NULL, unit TEXT DEFAULT 'yard', min_quantity REAL DEFAULT 1, stock REAL DEFAULT 0, status TEXT DEFAULT 'active' CHECK(status IN ('active','archived')), views INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS media_assets(id INTEGER PRIMARY KEY, material_id INTEGER REFERENCES materials(id), vendor_id INTEGER REFERENCES vendors(id), original_path TEXT, preview_path TEXT, webm_path TEXT, mp4_path TEXT, width INTEGER, height INTEGER, status TEXT DEFAULT 'pending', error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS campaigns(id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT, tile_type TEXT DEFAULT 'promo', vendor_id INTEGER REFERENCES vendors(id), collection_id INTEGER REFERENCES collections(id), category_id INTEGER REFERENCES categories(id), sponsored INTEGER DEFAULT 0, priority INTEGER DEFAULT 0, starts_at TEXT, ends_at TEXT, status TEXT DEFAULT 'active', clicks INTEGER DEFAULT 0, palette TEXT DEFAULT '[]', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, reference TEXT UNIQUE NOT NULL, user_id INTEGER REFERENCES users(id), customer_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, address TEXT NOT NULL, state TEXT, city TEXT, instructions TEXT, payment_method TEXT NOT NULL, payment_status TEXT DEFAULT 'unpaid', status TEXT DEFAULT 'pending_payment', subtotal INTEGER NOT NULL, delivery_fee INTEGER NOT NULL, total INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS vendor_orders(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), vendor_id INTEGER NOT NULL REFERENCES vendors(id), subtotal INTEGER NOT NULL, commission INTEGER NOT NULL, status TEXT DEFAULT 'new', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS order_items(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), vendor_order_id INTEGER REFERENCES vendor_orders(id), material_id INTEGER REFERENCES materials(id), name_snapshot TEXT, price_snapshot INTEGER, unit TEXT, quantity REAL, line_total INTEGER);
+CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id), provider TEXT, reference TEXT UNIQUE, amount INTEGER, status TEXT, raw TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, type TEXT NOT NULL, material_id INTEGER, collection_id INTEGER, vendor_id INTEGER, campaign_id INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY, actor_id INTEGER, action TEXT NOT NULL, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_materials_search ON materials(name, colour, pattern, category_id, vendor_id, collection_id, price);
+CREATE INDEX IF NOT EXISTS idx_collections_vendor ON collections(vendor_id, status);
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+`;
+
+const PALETTES = {
+  ankara: [['#c0392b','#f39c12','#1a5276'],['#7d3c98','#f5b041','#148f77'],['#b03a2e','#f9e79f','#212f3c'],['#e67e22','#922b21','#f7dc6f']],
+  lace: [['#f8f3e7','#d4ac6e','#ffffff'],['#f5eef8','#a569bd','#fdfefe'],['#fdedec','#c0392b','#f9ebea'],['#fef9e7','#b7950b','#ffffff']],
+  senator: [['#1c2833','#5d6d7e','#aeb6bf'],['#145a32','#82e0aa','#1e8449'],['#4a235a','#af7ac5','#2e4053'],['#7e5109','#f5cba7','#935116']],
+  adire: [['#154360','#2e86c1','#aed6f1'],['#1a5276','#85c1e9','#f8f9f9'],['#283747','#5dade2','#d6eaf8'],['#0e4d64','#48c9b0','#eaf2f8']],
+  silk: [['#f1948a','#fadbd8','#c0392b'],['#82e0aa','#d5f5e3','#1e8449'],['#f8c471','#fef5e7','#ca6f1e'],['#aeb6bf','#eaeded','#2c3e50']],
+};
+
+function seed(db) {
+  if (db.prepare('SELECT COUNT(*) c FROM users').get().c > 0) return;
+  const insUser = db.prepare('INSERT INTO users(name,email,phone,password_hash,role) VALUES(?,?,?,?,?)');
+  const adminId = insUser.run('Platform Admin','admin@aso.example','08030000001',hashPassword('Admin123!'),'admin').lastInsertRowid;
+  const custId = insUser.run('Adaeze Customer','customer@aso.example','08030000002',hashPassword('Customer123!'),'customer').lastInsertRowid;
+  const cats = ['Ankara','Lace','Senator','Adire','Silk & Satin','Chiffon','Velvet','Wedding'];
+  const catId = {};
+  for (const c of cats) catId[c] = db.prepare('INSERT INTO categories(name,slug) VALUES(?,?)').run(c, slugify(c)).lastInsertRowid;
+
+  const vendorDefs = [
+    ['Kola Ankara House','Ankara','Bold premium Ankara from Lagos Island markets.','Lagos Island, Lagos',1,'vendor@aso.example','Kola Vendor'],
+    ['Maison Lace Atelier','Lace','Swiss voile and French lace for owambe and weddings.','Abuja FCT',1,'lace@aso.example','Funmi Lace'],
+    ['Northern Senator Co.','Senator','Fine senator and cashmere suiting materials.','Kano',0,'senator@aso.example','Yusuf Senator'],
+    ['Adire & Silk Studio','Adire','Hand-dyed adire, silk and satin from Abeokuta artisans.','Abeokuta, Ogun',1,'adire@aso.example','Bisi Adire'],
+  ];
+  const vendors = [];
+  for (const [shop,spec,desc,loc,feat,email,name] of vendorDefs) {
+    const uid = insUser.run(name,email,'08030000010',hashPassword('Vendor123!'),'vendor').lastInsertRowid;
+    const vid = db.prepare('INSERT INTO vendors(user_id,shop_name,slug,speciality,description,location,phone,featured) VALUES(?,?,?,?,?,?,?,?)')
+      .run(uid,shop,slugify(shop),spec,desc,loc,'08030000010',feat).lastInsertRowid;
+    vendors.push({ id: vid, shop, spec });
+  }
+  const colDefs = [
+    [0,'Premium Ankara Collection','Ankara','Statement prints, rich wax finish.',1,0,'All year'],
+    [0,'Traditional Patterns','Ankara','Heritage motifs reissued in deep colour.',0,0,'Festive'],
+    [1,'Luxury Lace Collection','Lace','Cord lace and voile for grand occasions.',1,1,'Wedding season'],
+    [1,'Wedding Materials','Wedding','Aso-ebi whites, golds and blush tones.',0,0,'Wedding season'],
+    [2,'Premium Senator Collection','Senator','Structured senator fabrics with a soft hand.',1,0,'All year'],
+    [3,'Adire Indigo Edit','Adire','Hand-dyed indigo patterns, no two alike.',1,0,'Summer'],
+    [3,'Silk & Satin Flow','Silk & Satin','Fluid silk and satin for evening wear.',0,1,'Christmas'],
+  ];
+  const cols = [];
+  for (const [vi,title,cat,desc,feat,spon,season] of colDefs) {
+    const id = db.prepare('INSERT INTO collections(vendor_id,category_id,title,slug,description,featured,sponsored,season) VALUES(?,?,?,?,?,?,?,?)')
+      .run(vendors[vi].id, catId[cat], title, slugify(title), desc, feat, spon, season).lastInsertRowid;
+    cols.push({ id, vendor: vendors[vi], cat });
+  }
+  // 28 materials: [collectionIdx, name, colour, pattern, price, unit, min, stock]
+  const mats = [
+    [0,'Sunburst Ankara','Orange','Sunburst circles',4500,'yard',2,120],[0,'Royal Peacock Ankara','Purple','Peacock feather',5200,'yard',2,80],
+    [0,'Crimson Bloom Ankara','Red','Floral bloom',4800,'yard',2,95],[0,'Golden Hour Ankara','Gold','Geometric fan',6100,'yard',3,60],
+    [1,'Heritage Diamond Ankara','Brown','Diamond lattice',3900,'yard',2,140],[1,'Indigo Story Ankara','Indigo','Story motif',4200,'yard',2,110],
+    [1,'Festive Stripe Ankara','Green','Bold stripe',3600,'yard',2,200],[1,'Terracotta Wave Ankara','Terracotta','Wave',4400,'yard',2,75],
+    [2,'Ivory Cord Lace','Ivory','Cord floral',18500,'yard',5,40],[2,'Lilac French Lace','Lilac','French floral',22000,'yard',5,30],
+    [2,'Scarlet Voile Lace','Red','Voile embroidery',15800,'yard',5,55],[2,'Champagne Beaded Lace','Champagne','Beaded vine',27500,'yard',5,22],
+    [3,'Blush Aso-Ebi Lace','Blush','Soft floral',13200,'yard',5,70],[3,'Pure White Swiss Voile','White','Swiss voile',9800,'yard',5,90],
+    [3,'Gold Thread Wedding Lace','Gold','Gold thread',24000,'yard',5,28],[3,'Mint Celebration Lace','Mint','Celebration motif',11900,'yard',5,64],
+    [4,'Charcoal Senator Wool','Charcoal','Plain weave',8500,'yard',4,85],[4,'Emerald Senator Cashmere','Green','Cashmere plain',11200,'yard',4,50],
+    [4,'Plum Senator Stripe','Plum','Pinstripe',9200,'yard',4,66],[4,'Sand Senator Linen','Sand','Linen weave',7800,'yard',4,100],
+    [5,'Indigo Adire Eleko','Indigo','Eleko starch resist',6500,'yard',2,88],[5,'Sky Adire Oniko','Sky blue','Oniko tie-dye',5900,'yard',2,92],
+    [5,'Deep River Adire','Navy','River waves',7100,'yard',2,47],[5,'Teal Adire Batik','Teal','Batik leaf',6800,'yard',2,58],
+    [6,'Rose Silk Satin','Rose','Plain satin',7400,'metre',2,130],[6,'Jade Silk Chiffon','Jade','Plain chiffon',5600,'metre',2,150],
+    [6,'Amber Satin Glow','Amber','Satin sheen',6900,'metre',2,84],[6,'Silver Silk Organza','Silver','Organza sheen',8200,'metre',2,44],
+  ];
+  const insMat = db.prepare(`INSERT INTO materials(vendor_id,collection_id,category_id,name,slug,description,colour,pattern,pattern_type,palette,price,unit,min_quantity,stock,views)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  mats.forEach((m, i) => {
+    const col = cols[m[0]];
+    const type = col.cat === 'Ankara' ? 'ankara' : col.cat === 'Lace' || col.cat === 'Wedding' ? 'lace'
+      : col.cat === 'Senator' ? 'senator' : col.cat === 'Adire' ? 'adire' : 'silk';
+    const palette = PALETTES[type][i % 4];
+    insMat.run(col.vendor.id, col.id, catId[col.cat], m[1], slugify(m[1]),
+      `${m[1]} — ${m[3].toLowerCase()} in ${m[2].toLowerCase()}. Rich hand-feel, colourfast, cut to your measure.`,
+      m[2], m[3], type, JSON.stringify(palette), m[4], m[5], m[6], m[7], 40 + (i * 37) % 400);
+  });
+  const camps = [
+    ['Wedding Season Edit','Aso-ebi lace and gold thread, curated for the season.','seasonal',vendors[1].id,null,catId['Wedding'],0,10],
+    ['Sponsored: Maison Lace','Premium cord lace, now with same-week dispatch in Abuja.','sponsored',vendors[1].id,cols[2].id,null,1,20],
+    ['How to choose Ankara','Check the wax finish, the drape, and the reverse side.','editorial',null,null,catId['Ankara'],0,5],
+    ['Meet Kola Ankara House','Three generations of Lagos Island textile trade.','featured_vendor',vendors[0].id,cols[0].id,null,0,8],
+    ['Christmas Silk Offer','Up to 15% off silk and satin this festive season.','promo',vendors[3].id,cols[6].id,null,0,15],
+    ['Style inspiration: senator sets','Tailored two-piece sets from premium senator cloth.','inspiration',vendors[2].id,cols[4].id,null,0,6],
+  ];
+  const insCamp = db.prepare('INSERT INTO campaigns(title,body,tile_type,vendor_id,collection_id,category_id,sponsored,priority,palette) VALUES(?,?,?,?,?,?,?,?,?)');
+  camps.forEach((c,i)=>insCamp.run(c[0],c[1],c[2],c[3],c[4],c[5],c[6],c[7],JSON.stringify(PALETTES.ankara[i%4])));
+  const settings = { commission_percent:'8', delivery_fee:'2500', payment_bank_transfer:'1', payment_cod:'1', payment_paystack:'0', bank_details:'Aso Marketplace Ltd — GTBank 0123456789 (demo)' };
+  for (const [k,v] of Object.entries(settings)) db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run(k,v);
+}
+
+function openDb(file) {
+  const dbPath = file || process.env.DB_PATH || path.join(__dirname, '..', 'data', 'marketplace.db');
+  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec(SCHEMA);
+  seed(db);
+  return db;
+}
+function getSettings(db) {
+  const out = {};
+  for (const r of db.prepare('SELECT key,value FROM settings').all()) out[r.key] = r.value;
+  return out;
+}
+module.exports = { openDb, getSettings };

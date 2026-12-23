@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aṣọ — The Animated Textile Marketplace</title>
+<meta name="description" content="Discover Ankara, lace, senator, adire and silk from specialist Nigerian textile vendors in a living animated showroom.">
+<meta property="og:title" content="Aṣọ — The Animated Textile Marketplace">
+<meta property="og:description" content="Pinterest meets a fashion editorial: animated fabric collections from specialist vendors.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#171512">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/" aria-label="Aso home">AṢỌ<span>animated textiles</span></a>
+  <form id="search-form" role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="search-input" type="search" placeholder="Search Ankara, lace, indigo, a vendor…" aria-label="Search materials">
+  </form>
+  <nav aria-label="Main">
+    <label class="mode-label">Data
+      <select id="data-mode" aria-label="Data saving mode">
+        <option value="saver">Data Saver</option>
+        <option value="balanced">Balanced</option>
+        <option value="full">Full Experience</option>
+      </select>
+    </label>
+    <button id="account-btn" class="icon-btn" aria-label="Account">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+      <span id="account-label">Sign in</span>
+    </button>
+    <button id="cart-btn" class="icon-btn" aria-label="Open shopping bag">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h15l-1.5 12h-12z"/><path d="M6 8l-1-4H2"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
+      <span id="cart-count" class="badge" hidden>0</span>
+    </button>
+  </nav>
+</header>
+<main id="app" tabindex="-1"><p class="loading">Unrolling the fabrics…</p></main>
+<footer>
+  <p><strong>AṢỌ</strong> — Make discovering fabrics as enjoyable as wearing them.</p>
+  <p>Specialist vendors · Animated collections · Cut to your measure · Prices in Nigerian naira (₦)</p>
+</footer>
+
+<div id="drawer-backdrop" hidden></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-label="Material inspection" hidden>
+  <button id="drawer-close" class="icon-btn close" aria-label="Close">✕</button>
+  <div id="drawer-content"></div>
+</aside>
+<aside id="cart-panel" role="dialog" aria-modal="true" aria-label="Shopping bag" hidden>
+  <button id="cart-close" class="icon-btn close" aria-label="Close bag">✕</button>
+  <div id="cart-content"></div>
+</aside>
+<div id="modal" role="dialog" aria-modal="true" hidden><div id="modal-content"></div></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/app.js" defer></script>
+</body>
+</html>

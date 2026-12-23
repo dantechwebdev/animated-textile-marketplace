@@ -1,0 +1,1 @@
+{"description":"Pinterest-style animated textile marketplace for Nigerian fabric vendors. Zero dependencies, Node 24.","engines":{"node":">=24"},"name":"animated-textile-marketplace","private":true,"scripts":{"start":"node server.js","test":"node --test"},"version":"1.0.0"}
