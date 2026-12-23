@@ -308,15 +308,18 @@ async function viewMaterial(slug) {
   const out = availCls === 'out';
   const video = videoSrc(m);
   const media = video
-    ? `<video id="inspect-video" muted loop playsinline controls preload="none" data-src="${esc(video)}"
-         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>`
+    ? `<video id="inspect-video" muted loop playsinline preload="none" data-src="${esc(video)}"
+         poster="${esc(sized(m.media.preview_path, 1200) || '')}" aria-label="${esc(m.name)} material video preview"></video>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} material pattern"></div>${photoImg(m, 1200)}`;
+  const angleImages = (m.gallery || []).filter(x => x.preview_path && (!m.media || x.preview_path !== m.media.preview_path)).slice(0, 4);
+  const angleGallery = angleImages.length ? `<div class="inspect-thumbnails" aria-label="More product views">${angleImages.map((x,i) => `<button class="inspect-thumb" type="button" data-angle-src="${esc(sized(x.preview_path, 640))}" aria-label="View product angle ${i+1}"><img src="${esc(sized(x.preview_path, 240))}" alt="${esc(m.name)} view ${i+1}" loading="lazy"></button>`).join('')}</div>` : '';
   app.innerHTML = `
   <p class="crumbs"><a href="#/">Marketplace</a> ${m.collection_slug ? `· <a href="#collection/${esc(m.collection_slug)}">${esc(m.collection_title)}</a>` : ''} · ${esc(m.category_name || '')}</p>
   <section class="inspect">
     <div class="inspect-media">
       <div class="fabric inspect-fabric" id="inspect-fabric">${media}</div>
-      ${m.media && m.media.preview_path ? `<p class="inspect-hires"><span>Material preview${video ? ' · use the controls to play, pause or go full screen' : ''}</span><a href="${esc(sized(m.media.preview_path, 1600))}" target="_blank" rel="noopener">Higher-resolution photo ↗</a></p>` : ''}
+      ${angleGallery}
+      ${m.media && m.media.preview_path ? `<p class="inspect-hires"><span>Material preview</span><a href="${esc(sized(m.media.preview_path, 1600))}" target="_blank" rel="noopener">Higher-resolution photo ↗</a></p>` : ''}
     </div>
     <div class="inspect-panel">
       <p class="eyebrow">${esc(m.category_name || 'Material')}</p>
@@ -355,9 +358,39 @@ async function viewMaterial(slug) {
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
 
-  // Product inspection uses native video controls without a promotional overlay.
+  // Inspection playback is deliberately control-free: hover on desktop,
+  // horizontal swipe on touch. Vertical page scrolling remains untouched.
   const vid = $('#inspect-video');
-  if (vid && vid.dataset.src) vid.src = vid.dataset.src;
+  const inspectMedia = $('#inspect-fabric');
+  let inspectTouch = null;
+  const playInspect = () => { if (vid && !reducedMotion) { if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src; vid.play().catch(() => {}); } };
+  const pauseInspect = () => { if (vid) { vid.pause(); try { vid.currentTime = 0; } catch (_) {} } };
+  if (vid) {
+    if (window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
+      inspectMedia.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') playInspect(); });
+      inspectMedia.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pauseInspect(); });
+    }
+    inspectMedia.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') inspectTouch = {x:e.clientX,y:e.clientY,id:e.pointerId};
+    }, {passive:true});
+    inspectMedia.addEventListener('pointerup', e => {
+      if (!inspectTouch || e.pointerType !== 'touch' || e.pointerId !== inspectTouch.id) return;
+      const dx=e.clientX-inspectTouch.x, dy=e.clientY-inspectTouch.y; inspectTouch=null;
+      if (Math.abs(dx)>=42 && Math.abs(dx)>=Math.abs(dy)*1.25) {
+        if (vid.paused) playInspect(); else pauseInspect();
+      }
+    }, {passive:true});
+    inspectMedia.addEventListener('pointercancel', () => { inspectTouch=null; }, {passive:true});
+  }
+  app.querySelectorAll('[data-angle-src]').forEach(btn => btn.addEventListener('click', () => {
+    const src=btn.dataset.angleSrc;
+    if (vid) { pauseInspect(); vid.poster=src; }
+    else {
+      const image=inspectMedia.querySelector('img.fabric-photo');
+      if (image) image.src=src;
+    }
+    app.querySelectorAll('.inspect-thumb').forEach(b => b.classList.toggle('selected', b===btn));
+  }));
 
   let chosenQty = null;
   const addBtns = [$('#inspect-add'), $('#sticky-add')], buyBtns = [$('#inspect-buy'), $('#sticky-buy-now')];
