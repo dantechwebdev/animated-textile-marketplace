@@ -70,7 +70,8 @@ function createApp(dbFile) {
   }
   const matView = m => m && ({ ...m, palette: JSON.parse(m.palette || '[]'),
     availability: availability(m), quantity_step: quantityStep(m.unit),
-    media: db.prepare("SELECT preview_path,webm_path,mp4_path,status,original_path FROM media_assets WHERE material_id=? AND status='ready' ORDER BY id DESC LIMIT 1").get(m.id) || null });
+    media: db.prepare("SELECT preview_path,webm_path,mp4_path,status,original_path FROM media_assets WHERE material_id=? AND status='ready' ORDER BY id DESC LIMIT 1").get(m.id) || null,
+    gallery: db.prepare("SELECT id,preview_path,original_path FROM media_assets WHERE material_id=? AND status='ready' AND preview_path IS NOT NULL ORDER BY id DESC LIMIT 5").all(m.id) });
   const MAT_SELECT = `SELECT m.*, v.shop_name vendor_name, v.slug vendor_slug, v.speciality vendor_speciality,
     v.location vendor_location, v.description vendor_description, v.featured vendor_featured, v.status vendor_status,
     c.title collection_title, c.slug collection_slug, cat.name category_name
