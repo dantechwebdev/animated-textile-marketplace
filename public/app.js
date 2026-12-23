@@ -276,8 +276,8 @@ async function viewMaterial(slug) {
   const media = video
     ? `<video id="inspect-video" muted loop playsinline preload="none" data-src="${esc(video)}"
          poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>
-       <button type="button" class="play-toggle" id="inspect-play" aria-label="Play fabric video">
-         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the fabric move</span></button>`
+       <button type="button" class="play-toggle" id="inspect-play" aria-label="Play material video">
+         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the material move</span></button>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 1200)}`;
   app.innerHTML = `
   <p class="crumbs"><a href="#/">Marketplace</a> ${m.collection_slug ? `· <a href="#collection/${esc(m.collection_slug)}">${esc(m.collection_title)}</a>` : ''} · ${esc(m.category_name || '')}</p>
@@ -323,7 +323,7 @@ async function viewMaterial(slug) {
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
 
-  // Video: hover/focus plays on desktop, tap toggles on touch; static otherwise.
+  // Product inspection video is manual-play only; gallery hover rules do not apply.
   const vid = $('#inspect-video');
   if (vid) {
     const playBtn = $('#inspect-play');
@@ -333,14 +333,14 @@ async function viewMaterial(slug) {
       vid.play().then(() => {
         playBtn.classList.add('playing');
         playBtn.querySelector('span').textContent = 'Pause preview';
-        playBtn.setAttribute('aria-label', 'Pause fabric video');
+        playBtn.setAttribute('aria-label', 'Pause material video');
       }).catch(() => {});
     };
     const stop = () => {
       vid.pause();
       playBtn.classList.remove('playing');
       playBtn.querySelector('span').textContent = 'Watch the fabric move';
-      playBtn.setAttribute('aria-label', 'Play fabric video');
+      playBtn.setAttribute('aria-label', 'Play material video');
     };
     // Inspection media is opt-in too: only its explicit control can play it.
     playBtn.addEventListener('click', () => vid.paused ? play() : stop());
