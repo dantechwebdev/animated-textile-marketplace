@@ -99,8 +99,8 @@ function seedStockMedia(db) {
 function seed(db) {
   if (db.prepare('SELECT COUNT(*) c FROM users').get().c > 0) return;
   const insUser = db.prepare('INSERT INTO users(name,email,phone,password_hash,role) VALUES(?,?,?,?,?)');
-  const adminId = insUser.run('Platform Admin','admin@aso.example','08030000001',hashPassword(process.env.SEED_ADMIN_PASSWORD || 'Admin123!'),'admin').lastInsertRowid;
-  const custId = insUser.run('Adaeze Customer','customer@aso.example','08030000002',hashPassword(process.env.SEED_CUSTOMER_PASSWORD || 'Customer123!'),'customer').lastInsertRowid;
+  const adminId = insUser.run('Platform Admin','admin@aso.example','08030000001',hashPassword((process.env.ATM_ADMIN_PASSWORD || process.env.SEED_ADMIN_PASSWORD) || 'Admin123!'),'admin').lastInsertRowid;
+  const custId = insUser.run('Adaeze Customer','customer@aso.example','08030000002',hashPassword((process.env.ATM_CUSTOMER_PASSWORD || process.env.SEED_CUSTOMER_PASSWORD) || 'Customer123!'),'customer').lastInsertRowid;
   const cats = ['Ankara','Lace','Senator','Adire','Silk & Satin','Chiffon','Velvet','Wedding'];
   const catId = {};
   for (const c of cats) catId[c] = db.prepare('INSERT INTO categories(name,slug) VALUES(?,?)').run(c, slugify(c)).lastInsertRowid;
@@ -113,7 +113,7 @@ function seed(db) {
   ];
   const vendors = [];
   for (const [shop,spec,desc,loc,feat,email,name] of vendorDefs) {
-    const uid = insUser.run(name,email,'08030000010',hashPassword(process.env.SEED_VENDOR_PASSWORD || 'Vendor123!'),'vendor').lastInsertRowid;
+    const uid = insUser.run(name,email,'08030000010',hashPassword((process.env.ATM_VENDOR_PASSWORD || process.env.SEED_VENDOR_PASSWORD) || 'Vendor123!'),'vendor').lastInsertRowid;
     const vid = db.prepare('INSERT INTO vendors(user_id,shop_name,slug,speciality,description,location,phone,featured) VALUES(?,?,?,?,?,?,?,?)')
       .run(uid,shop,slugify(shop),spec,desc,loc,'08030000010',feat).lastInsertRowid;
     vendors.push({ id: vid, shop, spec });
@@ -185,11 +185,11 @@ function openDb(file) {
   // Env-provided seed passwords always win, so rotating them in the host
   // settings takes effect on redeploy even with a persisted database.
   const syncPw = db.prepare('UPDATE users SET password_hash=? WHERE email=?');
-  if (process.env.SEED_ADMIN_PASSWORD) syncPw.run(hashPassword(process.env.SEED_ADMIN_PASSWORD), 'admin@aso.example');
-  if (process.env.SEED_CUSTOMER_PASSWORD) syncPw.run(hashPassword(process.env.SEED_CUSTOMER_PASSWORD), 'customer@aso.example');
-  if (process.env.SEED_VENDOR_PASSWORD) {
+  if ((process.env.ATM_ADMIN_PASSWORD || process.env.SEED_ADMIN_PASSWORD)) syncPw.run(hashPassword((process.env.ATM_ADMIN_PASSWORD || process.env.SEED_ADMIN_PASSWORD)), 'admin@aso.example');
+  if ((process.env.ATM_CUSTOMER_PASSWORD || process.env.SEED_CUSTOMER_PASSWORD)) syncPw.run(hashPassword((process.env.ATM_CUSTOMER_PASSWORD || process.env.SEED_CUSTOMER_PASSWORD)), 'customer@aso.example');
+  if ((process.env.ATM_VENDOR_PASSWORD || process.env.SEED_VENDOR_PASSWORD)) {
     const upd = db.prepare("UPDATE users SET password_hash=? WHERE role='vendor'");
-    upd.run(hashPassword(process.env.SEED_VENDOR_PASSWORD));
+    upd.run(hashPassword((process.env.ATM_VENDOR_PASSWORD || process.env.SEED_VENDOR_PASSWORD)));
   }
   return db;
 }
