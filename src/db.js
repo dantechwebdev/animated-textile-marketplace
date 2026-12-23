@@ -182,6 +182,15 @@ function openDb(file) {
   db.exec(SCHEMA);
   seed(db);
   seedStockMedia(db);
+  // Env-provided seed passwords always win, so rotating them in the host
+  // settings takes effect on redeploy even with a persisted database.
+  const syncPw = db.prepare('UPDATE users SET password_hash=? WHERE email=?');
+  if (process.env.SEED_ADMIN_PASSWORD) syncPw.run(hashPassword(process.env.SEED_ADMIN_PASSWORD), 'admin@aso.example');
+  if (process.env.SEED_CUSTOMER_PASSWORD) syncPw.run(hashPassword(process.env.SEED_CUSTOMER_PASSWORD), 'customer@aso.example');
+  if (process.env.SEED_VENDOR_PASSWORD) {
+    const upd = db.prepare("UPDATE users SET password_hash=? WHERE role='vendor'");
+    upd.run(hashPassword(process.env.SEED_VENDOR_PASSWORD));
+  }
   return db;
 }
 function getSettings(db) {
