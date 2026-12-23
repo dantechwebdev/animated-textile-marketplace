@@ -12,10 +12,10 @@ CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id INTEGER
 CREATE TABLE IF NOT EXISTS vendors(id INTEGER PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id), shop_name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, speciality TEXT, description TEXT, location TEXT, phone TEXT, status TEXT DEFAULT 'approved' CHECK(status IN ('pending','approved','suspended')), featured INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, slug TEXT UNIQUE NOT NULL);
 CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, vendor_id INTEGER NOT NULL REFERENCES vendors(id), category_id INTEGER REFERENCES categories(id), title TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, description TEXT, season TEXT, status TEXT DEFAULT 'published' CHECK(status IN ('draft','published')), featured INTEGER DEFAULT 0, sponsored INTEGER DEFAULT 0, views INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS materials(id INTEGER PRIMARY KEY, vendor_id INTEGER NOT NULL REFERENCES vendors(id), collection_id INTEGER REFERENCES collections(id), category_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, description TEXT, colour TEXT, pattern TEXT, pattern_type TEXT DEFAULT 'ankara', palette TEXT DEFAULT '[]', price INTEGER NOT NULL, unit TEXT DEFAULT 'yard', min_quantity REAL DEFAULT 1, stock REAL DEFAULT 0, status TEXT DEFAULT 'active' CHECK(status IN ('active','archived')), views INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS materials(id INTEGER PRIMARY KEY, vendor_id INTEGER NOT NULL REFERENCES vendors(id), collection_id INTEGER REFERENCES collections(id), category_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, description TEXT, colour TEXT, pattern TEXT, pattern_type TEXT DEFAULT 'ankara', palette TEXT DEFAULT '[]', price INTEGER NOT NULL, unit TEXT DEFAULT 'yard', min_quantity REAL DEFAULT 1, stock REAL DEFAULT 0, recommended_use TEXT, status TEXT DEFAULT 'active' CHECK(status IN ('active','archived')), views INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS media_assets(id INTEGER PRIMARY KEY, material_id INTEGER REFERENCES materials(id), vendor_id INTEGER REFERENCES vendors(id), original_path TEXT, preview_path TEXT, webm_path TEXT, mp4_path TEXT, width INTEGER, height INTEGER, status TEXT DEFAULT 'pending', error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS campaigns(id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT, tile_type TEXT DEFAULT 'promo', vendor_id INTEGER REFERENCES vendors(id), collection_id INTEGER REFERENCES collections(id), category_id INTEGER REFERENCES categories(id), sponsored INTEGER DEFAULT 0, priority INTEGER DEFAULT 0, starts_at TEXT, ends_at TEXT, status TEXT DEFAULT 'active', clicks INTEGER DEFAULT 0, palette TEXT DEFAULT '[]', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, reference TEXT UNIQUE NOT NULL, user_id INTEGER REFERENCES users(id), customer_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, address TEXT NOT NULL, state TEXT, city TEXT, instructions TEXT, payment_method TEXT NOT NULL, payment_status TEXT DEFAULT 'unpaid', status TEXT DEFAULT 'pending_payment', subtotal INTEGER NOT NULL, delivery_fee INTEGER NOT NULL, total INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, reference TEXT UNIQUE NOT NULL, user_id INTEGER REFERENCES users(id), customer_name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, address TEXT NOT NULL, state TEXT, city TEXT, instructions TEXT, payment_method TEXT NOT NULL, payment_status TEXT DEFAULT 'unpaid', status TEXT DEFAULT 'pending_payment', subtotal INTEGER NOT NULL, delivery_fee INTEGER NOT NULL, total INTEGER NOT NULL, idempotency_key TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS vendor_orders(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), vendor_id INTEGER NOT NULL REFERENCES vendors(id), subtotal INTEGER NOT NULL, commission INTEGER NOT NULL, status TEXT DEFAULT 'new', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS order_items(id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), vendor_order_id INTEGER REFERENCES vendor_orders(id), material_id INTEGER REFERENCES materials(id), name_snapshot TEXT, price_snapshot INTEGER, unit TEXT, quantity REAL, line_total INTEGER);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id), provider TEXT, reference TEXT UNIQUE, amount INTEGER, status TEXT, raw TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -181,12 +181,34 @@ function seed(db) {
   for (const [k,v] of Object.entries(settings)) db.prepare('INSERT INTO settings(key,value) VALUES(?,?)').run(k,v);
 }
 
+const RECOMMENDED_USE = {
+  ankara: 'Agbada, dresses, shirts, headwraps and statement occasion wear',
+  lace: 'Owambe outfits, aso-ebi, bridal and celebration wear',
+  senator: 'Senator suits, kaftans and tailored two-piece sets',
+  adire: 'Bubu gowns, shirts, dresses and artisan casual wear',
+  silk: 'Evening dresses, blouses, scarves and flowing occasion wear',
+};
+function migrate(db) {
+  // Migration-safe column additions for databases created before these fields.
+  const add = (table, col, ddl) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+    if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  };
+  add('materials', 'recommended_use', 'recommended_use TEXT');
+  add('orders', 'idempotency_key', 'idempotency_key TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key) WHERE idempotency_key IS NOT NULL');
+  for (const [type, use] of Object.entries(RECOMMENDED_USE))
+    db.prepare("UPDATE materials SET recommended_use=? WHERE pattern_type=? AND (recommended_use IS NULL OR recommended_use='')").run(use, type);
+}
+
 function openDb(file) {
   const dbPath = file || process.env.DB_PATH || path.join(__dirname, '..', 'data', 'marketplace.db');
   if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   db.exec(SCHEMA);
+  migrate(db);
   seed(db);
+  migrate(db); // backfill recommended_use for freshly seeded rows
   seedStockMedia(db);
   // Env-provided seed passwords always win, so rotating them in the host
   // settings takes effect on redeploy even with a persisted database.

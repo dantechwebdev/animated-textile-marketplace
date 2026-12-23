@@ -27,8 +27,9 @@ Zero npm dependencies, by design (speed, zero install, low data):
 
 ```sh
 node server.js          # http://localhost:3000
-node --test             # 8 tests: pricing, commission, inventory, gallery
-                        # composition, auth, checkout, vendor isolation, admin
+node --test             # 14 tests: pricing, commission, inventory, gallery,
+                        # related/storefront, cart validation, idempotent
+                        # checkout, Paystack verify/webhook, vendor isolation
 ```
 
 Requires Node ≥ 24 and `ffmpeg` on PATH for vendor media uploads.
@@ -56,22 +57,41 @@ naira price per yard/metre, stock, minimum quantities and pattern palettes.
   inspiration, seasonal, promo, editorial and clearly-labelled sponsored
   tiles. Composition rules: first promo after ≥4 fabrics, ≥4 fabrics between
   promos, never consecutive, promos ≤ ~20% of tiles
-- **Animated tiles:** IntersectionObserver — static first, animate only
-  in/near viewport, pause off-screen, simultaneous-animation caps
-  (Data Saver 2 / Balanced 5 / Full 10), `prefers-reduced-motion` respected,
-  manual data-mode control + `navigator.connection` awareness, Data Saver
-  is the default
-- **Inspection drawer:** animated preview, price/unit/minimum/stock,
-  half-unit quantity selector with live totals, keyboard accessible
-- **Cart & checkout:** one multi-vendor cart with vendor grouping, stock
-  validation, delivery fee, server-recalculated totals; checkout collects
-  name/phone/email/address/state/city/instructions; orders persist, split
-  into vendor orders with configurable commission, inventory decrements
-  transactionally; customers track orders
+- **Hover-to-play tiles:** product tiles sit static on their photo — no
+  general or scroll animation. Hovering (or keyboard-focusing) a tile plays
+  only that product's video on loop until the mouse leaves; hovering another
+  tile stops and resets the previous one. `prefers-reduced-motion` disables
+  hover playback; videos are `preload=none` so they cost no data until hover
+- **Product inspection page** (`#material/<slug>`): dominant video/photo
+  preview (hover or tap to play, higher-resolution photo link), colour /
+  pattern / texture / recommended use, vendor identity linking to a vendor
+  storefront (`#shop/<slug>`), live availability (in / limited / out of
+  stock), price per unit with minimum and available quantity, stepper +
+  direct-input quantity selector (half-unit steps for yard/metre/m², whole
+  units for piece/roll/sheet) with live subtotal and clear validation,
+  Add to Cart (consolidates, stays on page) and Buy Now (adds to the
+  existing bag without removing anything, goes straight to checkout);
+  sticky purchase bar on mobile; related-materials masonry below with
+  load-more (`GET /api/materials/:id/related`, scored by category, colour,
+  pattern, collection, vendor and popularity, vendor-diversified)
+- **Cart:** one multi-vendor bag grouped by vendor with thumbnails, unit
+  prices, quantity editing with min/stock validation that blocks checkout
+  until fixed, per-vendor subtotals and a full summary; stock and prices are
+  revalidated against the server on open (`POST /api/cart/validate`) and
+  price changes since adding are surfaced, never silently charged
+- **Checkout & confirmation:** delivery form with validation and saved-
+  address prefill from the customer's last order, honest flat delivery
+  charge from admin settings with per-vendor fulfilment explained, final
+  order review grouped by vendor, idempotency keys so double-taps/retries
+  create exactly one order, stock rechecked and decremented inside a
+  transaction, and a confirmation view (`#order/<reference>`) that only
+  claims payment after server verification
 - **Payments:** bank transfer and cash-on-delivery (admin-toggleable);
-  Paystack initialize + webhook with HMAC-SHA512 signature verification and
-  amount check (needs env keys + admin toggle; success is never simulated —
-  orders stay `pending_payment`/`unpaid` until verified, COD starts confirmed)
+  Paystack server-side initialize (unique payment reference per attempt,
+  server-calculated kobo amount), authoritative verify endpoint, and webhook
+  with raw-body HMAC-SHA512 verification — all idempotent under duplicate
+  callbacks; failed/abandoned payments never mark an order paid (needs env
+  keys + admin toggle; success is never simulated)
 - **Vendor dashboard:** profile, collection CRUD + publish/unpublish,
   material CRUD + inventory/price/unit/minimum/archive, GIF/video upload
   with processing status, order fulfilment, analytics (views, add-to-cart,
@@ -107,16 +127,14 @@ All 28 seed materials carry a **real fabric photo** (28 distinct Pexels
 images, free licence — full provenance in [CREDITS.md](CREDITS.md)),
 referenced by CDN URL rather than committed binaries. Tiles serve `w=480`
 photos (~15–120 KB each, ≈50 KB average, verified by Content-Length) with
-`loading=lazy`; when a tile becomes active it gets a slow Ken Burns
-pan/zoom under the same Data Saver caps and reduced-motion rules as the
-pattern animation, and the CSS pattern remains underneath as an automatic
-fallback if a photo fails to load. Every material also has its own real
-looping SD MP4 (28 distinct fabric videos: Ankara/market and sewing clips,
-lace and bridal, senator tailoring and plain cloth, adire tie-dye, coloured
+`loading=lazy`; the CSS pattern remains underneath as an automatic fallback
+if a photo fails to load. Every material also has its own real looping SD
+MP4 (28 distinct fabric videos: Ankara/market and sewing clips, lace and
+bridal, senator tailoring and plain cloth, adire tie-dye, coloured
 silk/satin) with `preload=none`, so it only downloads when the tile is
-hovered/active. The homepage hero, collection covers and
-campaign/editorial tiles use real photos too; the inspection drawer shows
-the photo at `w=900` or the video. Seed media rows are marked
+hovered. The homepage hero, collection covers and campaign/editorial tiles
+use real photos too; the inspection page shows the video with a `w=900`
+poster and a higher-resolution photo link. Seed media rows are marked
 `original_path='seed:pexels-stock'` and are backfilled into existing
 databases on boot; a vendor's own upload creates a newer asset row and
 takes precedence automatically (vendors see "Stock photo → Replace" in
@@ -127,11 +145,12 @@ their dashboard).
 ```
 GET  /api/home  /api/collections  /api/collections/:slug
 GET  /api/materials?q=&category=&colour=&pattern=&vendor=&collection=&min_price=&max_price=&sort=
-GET  /api/materials/:slug  /api/categories  /api/vendors
+GET  /api/materials/:slug  /api/materials/:id/related?limit=&offset=
+GET  /api/categories  /api/vendors  /api/vendors/:slug (storefront)
 POST /api/auth/register|login|logout   GET /api/auth/me
-POST /api/cart/validate  /api/checkout  /api/events
-GET  /api/orders
-POST /api/payments/paystack/initialize  /api/payments/paystack/webhook
+POST /api/cart/validate  /api/checkout (idempotency_key supported)  /api/events
+GET  /api/checkout/prefill   GET /api/orders   GET /api/orders/:reference
+POST /api/payments/paystack/initialize|verify|webhook
 GET|PUT /api/vendor/profile
 GET|POST|PUT|DELETE /api/vendor/collections[/:id]
 GET|POST|PUT|DELETE /api/vendor/materials[/:id]   POST /api/vendor/materials/:id/media
@@ -165,16 +184,23 @@ demo bank details before taking real orders.
 
 ## Acceptance checklist
 
-- [x] Browse collections; dynamic masonry; animated tiles activate on
-      scroll and pause off-screen; static previews first; Data Saver works
-- [x] Inspect fabrics; multi-vendor cart; functional checkout; orders
-      persist; inventory decrements; vendor order fulfilment
+- [x] Browse collections; dynamic masonry; tiles static until hovered,
+      then only that product's video loops until mouse off (hovering another
+      stops the previous); Data Saver default
+- [x] Product inspection page with availability, quantity calculator,
+      Add to Cart / Buy Now, related masonry; multi-vendor cart with
+      server revalidation; checkout with order review and idempotent order
+      creation; confirmation view; orders persist; inventory decrements
+      transactionally; vendor order fulfilment
 - [x] Vendors manage collections/inventory/media; admin manages vendors,
       campaigns, commission, settings; sponsored/editorial tiles integrated
       and labelled; vendor data isolated; mobile-first; media optimized
-- [x] Automated tests pass (8/8); production config via env + Docker
-- [ ] **Partial:** Paystack needs live keys to transact (code complete,
-      untested against the real API); voice/notifications/reviews and
-      collection cover uploads are not implemented (covers derive from
-      material photos); not yet
-      deployed to a public URL
+- [x] Automated tests pass (14/14, incl. Paystack mock verify/webhook);
+      production config via env + Docker
+- [ ] **Partial:** Paystack needs live keys to transact (initialize/verify/
+      webhook complete and tested against a mock; not yet run against the
+      real API); notifications/reviews and collection cover uploads are not
+      implemented (covers derive from material photos); deployed on Vercel
+      hobby at animated-textile-marketplace.vercel.app with an ephemeral
+      database (live demo — orders reset on instance restart; use the Render
+      blueprint / Docker volume for persistent production data)

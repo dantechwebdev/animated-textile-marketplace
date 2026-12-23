@@ -91,7 +91,7 @@ function fabricTile(m, i = 0) {
   const inner = videoSrc(m)
     ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — hover to play"></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} fabric"></div>${photoImg(m, 480)}`;
-  return `<article class="tile" data-material="${m.id}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
+  return `<article class="tile" data-material="${m.id}" data-slug="${esc(m.slug)}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
     <button class="fav" data-fav="${m.id}" aria-pressed="${favourites.has(m.id)}" aria-label="Favourite ${esc(m.name)}">
       <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.9 1.2 5.8 3.4C13.9 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z"/></svg>
     </button>
@@ -116,6 +116,21 @@ async function api(path, opts = {}) {
 }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 3200); }
 function saveCart() { localStorage.setItem('aso-cart', JSON.stringify(cart)); updateCartBadge(); }
+const qtyStep = m => m.quantity_step || (['yard','metre','meter','m²','square metre'].includes(String(m.unit || '').toLowerCase()) ? 0.5 : 1);
+const availLabel = m => m.availability === 'out_of_stock' || m.stock < m.min_quantity ? ['Out of stock', 'out']
+  : m.availability === 'limited_stock' ? ['Limited stock', 'limited'] : ['In stock', 'in'];
+const initials = name => String(name || '?').split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+// Add (or consolidate) a material into the cart without losing other items.
+function addToCart(m, quantity) {
+  const existing = cart.find(i => i.material_id === m.id);
+  const next = existing ? Math.round((existing.quantity + quantity) * 100) / 100 : quantity;
+  if (next > m.stock) return { ok: false, error: `Only ${m.stock} ${m.unit} in stock — your bag already holds ${existing ? existing.quantity : 0} ${m.unit}` };
+  if (existing) { existing.quantity = next; existing.price = m.price; }
+  else cart.push({ material_id: m.id, quantity, price: m.price });
+  saveCart();
+  api('/api/events', { method: 'POST', body: { type: 'add_to_cart', material_id: m.id, vendor_id: m.vendor_id } }).catch(() => {});
+  return { ok: true, quantity: next };
+}
 function updateCartBadge() {
   const n = cart.length, b = $('#cart-count');
   b.hidden = !n; b.textContent = n;
@@ -143,10 +158,11 @@ async function viewHome() {
       <h3>${esc(c.title)}</h3><div class="meta">by ${esc(c.vendor_name)} · ${c.material_count} materials · ${esc(c.season || '')}</div>
       <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>
   <h2>Featured vendors</h2><p class="sub">Specialists, not generalists.</p>
-  <section class="vendors">${d.vendors.map(v => `<article class="vendor-card">
+  <section class="vendors">${d.vendors.map(v => `<a class="vendor-card vendor-link" href="#shop/${esc(v.slug)}">
     ${v.featured ? '<span class="tag">Featured</span>' : ''}<h3>${esc(v.shop_name)}</h3>
-    <div class="meta">${esc(v.speciality || '')} · ${esc(v.location || '')}</div><p>${esc(v.description || '')}</p></article>`).join('')}</section>
-  <h2>Trending materials</h2><p class="sub">Animations play only while a tile is on screen. Data Saver is on by default.</p>
+    <div class="meta">${esc(v.speciality || '')} · ${esc(v.location || '')}</div><p>${esc(v.description || '')}</p>
+    <span class="meta">Visit shop →</span></a>`).join('')}</section>
+  <h2>Trending materials</h2><p class="sub">Hover a tile to watch its fabric move. Tiles stay still otherwise, light on your data.</p>
   <section class="masonry">${d.trending.map((m, i) => fabricTile(m, i)).join('')}</section>
   <h2>New arrivals</h2>
   <section class="masonry">${d.fresh.map((m, i) => fabricTile(m, i + 2)).join('')}</section>
@@ -162,7 +178,7 @@ async function viewCollection(slug) {
   app.innerHTML = `<p><a href="#/">← All collections</a></p>
     <p class="eyebrow">${esc(c.category_name || '')} · ${esc(c.season || '')}</p>
     <h2 style="margin-top:.2rem">${esc(c.title)}</h2>
-    <p class="sub">by <strong>${esc(c.vendor_name)}</strong> · ${c.material_count} materials</p>
+    <p class="sub">by <a href="#shop/${esc(c.vendor_slug)}"><strong>${esc(c.vendor_name)}</strong></a> · ${c.material_count} materials</p>
     <p>${esc(c.description || '')}</p>
     ${c.cover_photo ? `<div class="collection-banner"><img src="${esc(sized(c.cover_photo, 900))}" alt="${esc(c.title)} fabrics" loading="lazy" decoding="async" onerror="this.parentElement.remove()"></div>` : ''}
     <section class="masonry" aria-label="${esc(c.title)} gallery">
@@ -198,8 +214,9 @@ async function viewSearch(params) {
 }
 function bindTiles() {
   app.querySelectorAll('.tile[data-material]').forEach(t => {
-    t.addEventListener('click', e => { if (!e.target.closest('.fav')) openMaterial(+t.dataset.material); });
-    t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMaterial(+t.dataset.material); } });
+    const go = () => { location.hash = '#material/' + encodeURIComponent(t.dataset.slug); };
+    t.addEventListener('click', e => { if (!e.target.closest('.fav')) go(); });
+    t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
   });
   app.querySelectorAll('[data-fav]').forEach(b => b.onclick = e => {
     e.stopPropagation();
@@ -210,119 +227,413 @@ function bindTiles() {
     api('/api/events', { method: 'POST', body: { type: 'favourite', material_id: id } }).catch(()=>{});
   });
 }
-// ---------- material drawer ----------
-let drawerMaterial = null, lastFocus = null;
-async function openMaterial(id) {
-  const m = await api('/api/materials/' + id);
-  drawerMaterial = m; lastFocus = document.activeElement;
-  const media = videoSrc(m)
-    ? `<video muted loop playsinline autoplay data-src="${esc(videoSrc(m))}" src="${esc(videoSrc(m))}" poster="${esc(m.media.preview_path || '')}"></video>`
-    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 900)}`;
-  $('#drawer-content').innerHTML = `
-    <div class="fabric">${media}</div>
-    <h2>${esc(m.name)}</h2>
-    <p class="meta">${esc(m.category_name || '')} · ${esc(m.colour)} · ${esc(m.pattern)} · by ${esc(m.vendor_name)}</p>
-    <p>${esc(m.description || '')}</p>
-    <p class="price" style="font-size:1.3rem">${naira(m.price)} <small>per ${esc(m.unit)}</small></p>
-    <p class="meta">Minimum ${m.min_quantity} ${esc(m.unit)} · ${m.stock} ${esc(m.unit)} in stock</p>
-    <div class="qty"><button id="qty-minus" aria-label="Decrease quantity">−</button>
-      <input id="qty" type="number" step="0.5" min="${m.min_quantity}" max="${m.stock}" value="${m.min_quantity}" aria-label="Quantity in ${esc(m.unit)}">
-      <button id="qty-plus" aria-label="Increase quantity">+</button><span>${esc(m.unit)}</span></div>
-    <p>Total: <strong id="line-total"></strong></p>
-    <button class="btn gold" id="add-cart" ${m.stock < m.min_quantity ? 'disabled' : ''}>Add to bag</button>`;
-  const qty = $('#qty'), total = $('#line-total');
-  const update = () => total.textContent = naira(Math.round(m.price * (+qty.value || 0)));
-  qty.oninput = update; update();
-  $('#qty-minus').onclick = () => { qty.value = Math.max(m.min_quantity, (+qty.value || 0) - 0.5); update(); };
-  $('#qty-plus').onclick = () => { qty.value = Math.min(m.stock, (+qty.value || 0) + 0.5); update(); };
-  $('#add-cart').onclick = () => {
-    const q = +qty.value;
-    if (q < m.min_quantity || q > m.stock) return toast(`Choose between ${m.min_quantity} and ${m.stock} ${m.unit}`);
-    const existing = cart.find(i => i.material_id === m.id);
-    if (existing) existing.quantity = q; else cart.push({ material_id: m.id, quantity: q });
-    saveCart();
-    api('/api/events', { method: 'POST', body: { type: 'add_to_cart', material_id: m.id, vendor_id: m.vendor_id } }).catch(()=>{});
-    toast(m.name + ' added to your bag'); closeDrawer(); openCart();
-  };
-  $('#drawer').hidden = false; $('#drawer-backdrop').hidden = false;
-  observeTiles(document); $('#drawer-close').focus();
+// ---------- product inspection page ----------
+function qtyControl(m, idPrefix) {
+  const step = qtyStep(m);
+  return `<div class="qty" role="group" aria-label="Quantity in ${esc(m.unit)}">
+    <button type="button" id="${idPrefix}-minus" aria-label="Decrease quantity">−</button>
+    <input id="${idPrefix}" type="number" inputmode="decimal" step="${step}" min="${m.min_quantity}" max="${m.stock}"
+      value="${m.min_quantity}" aria-label="Quantity in ${esc(m.unit)}">
+    <button type="button" id="${idPrefix}-plus" aria-label="Increase quantity">+</button>
+    <span class="qty-unit">${esc(m.unit)}</span></div>
+  <p class="qty-msg" id="${idPrefix}-msg" role="alert" hidden></p>`;
 }
-function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; if (lastFocus) lastFocus.focus(); }
-$('#drawer-close').onclick = closeDrawer;
-$('#drawer-backdrop').onclick = () => { closeDrawer(); closeCart(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); closeCart(); closeModal(); } });
+// Wires a quantity selector: steppers + direct input, min/max/step validation
+// with clear messages; calls onChange(validQuantity|null) on every change.
+function wireQty(m, idPrefix, onChange) {
+  const input = document.getElementById(idPrefix), msg = document.getElementById(idPrefix + '-msg');
+  const step = qtyStep(m);
+  const out = m.stock < m.min_quantity;
+  const check = () => {
+    const q = parseFloat(input.value);
+    let err = '';
+    if (out) err = 'This material is out of stock.';
+    else if (!Number.isFinite(q) || q <= 0) err = 'Enter a quantity greater than zero.';
+    else if (q < m.min_quantity) err = `Minimum order is ${m.min_quantity} ${m.unit}.`;
+    else if (q > m.stock) err = `Only ${m.stock} ${m.unit} available.`;
+    else if (Math.abs(q / step - Math.round(q / step)) > 1e-9)
+      err = step === 1 ? `Sold in whole ${m.unit} only.` : 'Use half-unit steps (e.g. 2.5).';
+    msg.hidden = !err; msg.textContent = err;
+    input.setAttribute('aria-invalid', err ? 'true' : 'false');
+    onChange(err ? null : q);
+    return err ? null : q;
+  };
+  const bump = dir => {
+    const q = parseFloat(input.value);
+    const base = Number.isFinite(q) ? q : m.min_quantity;
+    input.value = Math.min(m.stock, Math.max(m.min_quantity, Math.round((base + dir * step) * 100) / 100));
+    check();
+  };
+  document.getElementById(idPrefix + '-minus').onclick = () => bump(-1);
+  document.getElementById(idPrefix + '-plus').onclick = () => bump(1);
+  input.addEventListener('input', check);
+  input.addEventListener('change', () => { const q = parseFloat(input.value); if (Number.isFinite(q)) input.value = Math.round(q / step) * step; check(); });
+  check();
+  return { get: check, input };
+}
+
+async function viewMaterial(slug) {
+  const m = await api('/api/materials/' + encodeURIComponent(slug));
+  document.title = m.name + ' — Aṣọ';
+  const [availText, availCls] = availLabel(m);
+  const out = availCls === 'out';
+  const video = videoSrc(m);
+  const media = video
+    ? `<video id="inspect-video" muted loop playsinline preload="none" data-src="${esc(video)}"
+         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} fabric video"></video>
+       <button type="button" class="play-toggle" id="inspect-play" aria-label="Play fabric video">
+         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the fabric move</span></button>`
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 1200)}`;
+  app.innerHTML = `
+  <p class="crumbs"><a href="#/">Marketplace</a> ${m.collection_slug ? `· <a href="#collection/${esc(m.collection_slug)}">${esc(m.collection_title)}</a>` : ''} · ${esc(m.category_name || '')}</p>
+  <section class="inspect">
+    <div class="inspect-media">
+      <div class="fabric inspect-fabric" id="inspect-fabric">${media}</div>
+      ${m.media && m.media.preview_path ? `<p class="meta inspect-hires"><a href="${esc(sized(m.media.preview_path, 1600))}" target="_blank" rel="noopener">View higher-resolution photo</a></p>` : ''}
+    </div>
+    <div class="inspect-panel">
+      <p class="eyebrow">${esc(m.category_name || 'Material')}</p>
+      <h1 class="inspect-title">${esc(m.name)}</h1>
+      <a class="vendor-chip" href="#shop/${esc(m.vendor_slug)}">
+        <span class="avatar" aria-hidden="true">${esc(initials(m.vendor_name))}</span>
+        <span><strong>${esc(m.vendor_name)}</strong><br><span class="meta">${esc(m.vendor_speciality || '')}${m.vendor_location ? ' · ' + esc(m.vendor_location) : ''}</span></span>
+        <span class="meta">Visit shop →</span></a>
+      <p>${esc(m.description || '')}</p>
+      <dl class="specs">
+        <div><dt>Colour</dt><dd>${esc(m.colour || '—')}</dd></div>
+        <div><dt>Pattern</dt><dd>${esc(m.pattern || '—')}</dd></div>
+        <div><dt>Texture / type</dt><dd>${esc(m.category_name || m.pattern_type || '—')}</dd></div>
+        <div><dt>Recommended use</dt><dd>${esc(m.recommended_use || 'Tailoring and occasion wear')}</dd></div>
+      </dl>
+      <p class="availability ${availCls}"><span class="dot" aria-hidden="true"></span>${availText}
+        ${out ? '' : `<span class="meta">· ${m.stock} ${esc(m.unit)} available</span>`}</p>
+      <p class="inspect-price">${naira(m.price)} <small>per ${esc(m.unit)}</small></p>
+      <p class="meta">Minimum order ${m.min_quantity} ${esc(m.unit)}${qtyStep(m) === 0.5 ? ' · half-unit cuts available' : ' · sold in whole units'}</p>
+      ${qtyControl(m, 'inspect-qty')}
+      <p class="inspect-subtotal">Subtotal <strong id="inspect-total"></strong></p>
+      <div class="buy-actions">
+        <button class="btn gold" id="inspect-add" ${out ? 'disabled' : ''}>Add to Cart</button>
+        <button class="btn" id="inspect-buy" ${out ? 'disabled' : ''}>Buy Now</button>
+      </div>
+      <p class="meta">Buy Now adds this to your existing bag — nothing already in it is removed — and takes you straight to checkout.</p>
+    </div>
+  </section>
+  <div class="sticky-buy" id="sticky-buy">
+    <div class="sticky-total"><span class="meta" id="sticky-qty"></span><strong id="sticky-total"></strong></div>
+    <button class="btn gold" id="sticky-add" ${out ? 'disabled' : ''}>Add to Cart</button>
+    <button class="btn" id="sticky-buy-now" ${out ? 'disabled' : ''}>Buy Now</button>
+  </div>
+  <h2>More to discover</h2>
+  <p class="sub">Similar colours, patterns and collections — hover a tile to watch it move.</p>
+  <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
+  <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
+
+  // Video: hover/focus plays on desktop, tap toggles on touch; static otherwise.
+  const vid = $('#inspect-video');
+  if (vid) {
+    const playBtn = $('#inspect-play');
+    const play = () => { if (reducedMotion) return; if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src; vid.play().catch(() => {}); playBtn.classList.add('playing'); };
+    const stop = () => { vid.pause(); playBtn.classList.remove('playing'); };
+    const box = $('#inspect-fabric');
+    box.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') play(); });
+    box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') stop(); });
+    playBtn.addEventListener('click', () => vid.paused ? play() : stop());
+    vid.addEventListener('click', () => vid.paused ? play() : stop());
+  }
+
+  let chosenQty = null;
+  const addBtns = [$('#inspect-add'), $('#sticky-add')], buyBtns = [$('#inspect-buy'), $('#sticky-buy-now')];
+  const sync = q => {
+    chosenQty = q;
+    const total = q ? naira(Math.round(m.price * q)) : '—';
+    $('#inspect-total').textContent = total;
+    $('#sticky-total').textContent = total;
+    $('#sticky-qty').textContent = q ? `${q} ${m.unit} · ` : '';
+    [...addBtns, ...buyBtns].forEach(b => b.disabled = out || !q);
+  };
+  wireQty(m, 'inspect-qty', sync);
+  const doAdd = () => {
+    if (!chosenQty) return toast('Choose a valid quantity first');
+    const r = addToCart(m, chosenQty);
+    if (!r.ok) return toast(r.error);
+    toast(`${m.name} added — ${r.quantity} ${m.unit} in your bag`);
+    return true;
+  };
+  addBtns.forEach(b => b.onclick = () => { if (doAdd()) openCart(); });
+  buyBtns.forEach(b => b.onclick = () => { if (doAdd()) location.hash = '#checkout'; });
+
+  // Related masonry with load-more (12 at a time).
+  let offset = 0; const pageSize = 12;
+  const loadRelated = async () => {
+    const d = await api(`/api/materials/${m.id}/related?limit=${pageSize}&offset=${offset}`);
+    const box = $('#related');
+    if (offset === 0) box.innerHTML = d.items.length ? '' : '<p>No related materials yet.</p>';
+    box.insertAdjacentHTML('beforeend', d.items.map((r, i) => fabricTile(r, offset + i)).join(''));
+    offset += d.items.length;
+    $('#related-more').hidden = offset >= d.total;
+    bindTiles();
+  };
+  $('#related-more').onclick = () => loadRelated().catch(e => toast(e.message));
+  loadRelated().catch(e => { $('#related').innerHTML = `<p class="error">${esc(e.message)}</p>`; });
+}
+
+async function viewShop(slug) {
+  const d = await api('/api/vendors/' + encodeURIComponent(slug));
+  const v = d.vendor;
+  document.title = v.shop_name + ' — Aṣọ';
+  app.innerHTML = `
+  <p class="crumbs"><a href="#/">Marketplace</a> · Vendor storefront</p>
+  <section class="shop-head">
+    <span class="avatar large" aria-hidden="true">${esc(initials(v.shop_name))}</span>
+    <div><h1 class="inspect-title">${esc(v.shop_name)}</h1>
+    <p class="meta">${esc(v.speciality || '')}${v.location ? ' · ' + esc(v.location) : ''}${v.featured ? ' · Featured vendor' : ''}</p>
+    <p>${esc(v.description || '')}</p></div>
+  </section>
+  ${d.collections.length ? `<h2>Collections</h2><section class="collections">${d.collections.map(c => `
+    <a class="collection-card" href="#collection/${esc(c.slug)}">
+      <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} fabrics" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
+      <div class="body"><h3>${esc(c.title)}</h3><div class="meta">${c.material_count} materials · ${esc(c.season || '')}</div>
+      <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>` : ''}
+  <h2>Materials from ${esc(v.shop_name)}</h2>
+  <p class="sub">Hover a tile to watch its fabric move.</p>
+  <section class="masonry">${d.materials.map((m, i) => fabricTile(m, i)).join('') || '<p>No materials listed yet.</p>'}</section>`;
+  bindTiles();
+}
 
 // ---------- cart + checkout ----------
 async function openCart() {
-  $('#cart-panel').hidden = false; $('#drawer-backdrop').hidden = false;
+  $('#cart-panel').hidden = false; $('#cart-backdrop').hidden = false;
   const box = $('#cart-content');
-  if (!cart.length) { box.innerHTML = '<h2>Your bag</h2><p>Your bag is empty. Explore a collection to add fabrics.</p>'; return; }
-  const v = await api('/api/cart/validate', { method: 'POST', body: { items: cart } }).catch(e => ({ error: e.message }));
-  if (v.error) { box.innerHTML = `<h2>Your bag</h2><p class="error">${esc(v.error)}</p>`; return; }
+  if (!cart.length) {
+    box.innerHTML = `<h2>Your bag</h2><p>Your bag is empty.</p>
+      <p><a class="btn gold" href="#/" id="cart-continue">Continue shopping</a></p>`;
+    $('#cart-continue').onclick = closeCart;
+    return;
+  }
+  box.innerHTML = '<h2>Your bag</h2><p class="loading">Checking stock and prices…</p>';
+  let v;
+  try { v = await api('/api/cart/validate', { method: 'POST', body: { items: cart } }); }
+  catch (e) { box.innerHTML = `<h2>Your bag</h2><p class="error">${esc(e.message)}</p>`; return; }
+  // Surface price changes and adopt current server prices.
+  const changed = v.items.filter(i => i.price_changed);
+  v.items.forEach(i => { const c = cart.find(x => x.material_id === i.material_id); if (c) c.price = i.price; });
+  if (changed.length) saveCart();
   const groups = {};
   v.items.forEach(i => (groups[i.vendor_name] = groups[i.vendor_name] || []).push(i));
+  const totalQty = v.items.reduce((n, i) => n + i.quantity, 0);
   box.innerHTML = `<h2>Your bag</h2>
-    ${v.errors.length ? `<p class="error">${v.errors.map(esc).join('<br>')}</p>` : ''}
-    ${Object.entries(groups).map(([vendor, items]) => `<h3>${esc(vendor)}</h3>` + items.map(i => `
-      <div class="cart-line"><div><strong>${esc(i.name)}</strong><br><span class="meta">${naira(i.price)} per ${esc(i.unit)}</span>
-      <div class="qty"><button data-dec="${i.material_id}" aria-label="Decrease">−</button>
-      <input data-qty="${i.material_id}" type="number" step="0.5" value="${i.quantity}" aria-label="Quantity">
-      <button data-inc="${i.material_id}" aria-label="Increase">+</button>
-      <button class="btn ghost" data-remove="${i.material_id}">Remove</button></div></div>
-      <strong>${naira(Math.round(i.price * i.quantity))}</strong></div>`).join('')).join('')}
-    <p>Subtotal: <strong>${naira(v.totals.subtotal)}</strong><br>Delivery: <strong>${naira(v.totals.delivery)}</strong><br>
-    Total: <strong style="font-size:1.25rem">${naira(v.totals.total)}</strong></p>
-    <button class="btn gold" id="go-checkout" ${v.valid ? '' : 'disabled'}>Checkout</button>`;
-  const setQty = (id, q) => { const it = cart.find(i => i.material_id === id); if (it) it.quantity = Math.max(0.5, q); saveCart(); openCart(); };
-  box.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const it = cart.find(i => i.material_id == b.dataset.dec); setQty(it.material_id, it.quantity - 0.5); });
-  box.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { const it = cart.find(i => i.material_id == b.dataset.inc); setQty(it.material_id, it.quantity + 0.5); });
-  box.querySelectorAll('[data-qty]').forEach(inp => inp.onchange = () => setQty(+inp.dataset.qty, +inp.value));
+    ${changed.length ? `<p class="notice">Price updated since you added: ${changed.map(i => `${esc(i.name)} ${naira(i.previous_price)} → ${naira(i.price)} per ${esc(i.unit)}`).join('; ')}</p>` : ''}
+    ${Object.entries(groups).map(([vendor, items]) => `
+      <div class="cart-vendor"><h3>${esc(vendor)}</h3>
+      ${items.map(i => { const [availText, availCls] = availLabel(i); return `
+      <div class="cart-line">
+        ${i.media && i.media.preview_path ? `<img class="cart-thumb" src="${esc(sized(i.media.preview_path, 160))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '<span class="cart-thumb"></span>'}
+        <div class="cart-line-main">
+          <a href="#material/${esc(i.slug)}" data-cart-view><strong>${esc(i.name)}</strong></a>
+          <div class="meta">${esc(i.colour || '')}${i.pattern ? ' · ' + esc(i.pattern) : ''} · ${naira(i.price)} per ${esc(i.unit)}</div>
+          <div class="availability ${availCls}"><span class="dot" aria-hidden="true"></span>${availText}<span class="meta"> · ${i.stock} ${esc(i.unit)} available · min ${i.min_quantity}</span></div>
+          <div class="qty">
+            <button data-dec="${i.material_id}" aria-label="Decrease ${esc(i.name)}">−</button>
+            <input data-qty="${i.material_id}" type="number" inputmode="decimal" step="${i.quantity_step}" min="${i.min_quantity}" value="${i.quantity}" aria-label="Quantity of ${esc(i.name)} in ${esc(i.unit)}">
+            <button data-inc="${i.material_id}" aria-label="Increase ${esc(i.name)}">+</button>
+            <span class="qty-unit">${esc(i.unit)}</span>
+            <button class="btn ghost small" data-remove="${i.material_id}">Remove</button>
+          </div>
+          ${i.errors.length ? `<p class="qty-msg">${i.errors.map(esc).join('<br>')}</p>` : ''}
+        </div>
+        <strong>${naira(i.line_total)}</strong>
+      </div>`; }).join('')}
+      <p class="cart-vendor-subtotal">${esc(vendor)} subtotal <strong>${naira(items.reduce((n, i) => n + i.line_total, 0))}</strong></p>
+      </div>`).join('')}
+    <dl class="summary">
+      <div><dt>Items</dt><dd>${v.items.length} material${v.items.length === 1 ? '' : 's'} · ${totalQty} total quantity</dd></div>
+      <div><dt>Product subtotal</dt><dd>${naira(v.totals.subtotal)}</dd></div>
+      <div><dt>Delivery charge</dt><dd>${naira(v.totals.delivery)}</dd></div>
+      <div class="grand"><dt>Grand total</dt><dd>${naira(v.totals.total)}</dd></div>
+    </dl>
+    <p class="meta">One delivery charge for the whole order, confirmed at checkout. Vendors fulfil their own items separately.</p>
+    ${v.valid ? '' : '<p class="error">Fix the highlighted quantities to continue to checkout.</p>'}
+    <div class="buy-actions">
+      <button class="btn gold" id="go-checkout" ${v.valid ? '' : 'disabled'}>Proceed to Checkout</button>
+      <button class="btn ghost" id="cart-continue">Continue shopping</button>
+    </div>`;
+  const stepOf = id => (v.items.find(i => i.material_id === id) || {}).quantity_step || 0.5;
+  const setQty = (id, q) => {
+    const it = cart.find(i => i.material_id === id);
+    if (it) it.quantity = Math.round(q * 100) / 100;
+    saveCart(); openCart();
+  };
+  box.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const it = cart.find(i => i.material_id == b.dataset.dec); setQty(it.material_id, it.quantity - stepOf(it.material_id)); });
+  box.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { const it = cart.find(i => i.material_id == b.dataset.inc); setQty(it.material_id, it.quantity + stepOf(it.material_id)); });
+  box.querySelectorAll('[data-qty]').forEach(inp => inp.onchange = () => setQty(+inp.dataset.qty, parseFloat(inp.value)));
   box.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => { cart = cart.filter(i => i.material_id != b.dataset.remove); saveCart(); openCart(); });
-  $('#go-checkout').onclick = () => { closeCart(); location.hash = '#checkout'; };
+  box.querySelectorAll('[data-cart-view]').forEach(a => a.onclick = closeCart);
+  $('#cart-continue').onclick = closeCart;
+  const go = $('#go-checkout');
+  if (go) go.onclick = () => { closeCart(); location.hash = '#checkout'; };
 }
-function closeCart() { $('#cart-panel').hidden = true; if ($('#drawer').hidden) $('#drawer-backdrop').hidden = true; }
+function closeCart() { $('#cart-panel').hidden = true; $('#cart-backdrop').hidden = true; }
 $('#cart-btn').onclick = openCart;
 $('#cart-close').onclick = closeCart;
+$('#cart-backdrop').onclick = closeCart;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCart(); closeModal(); } });
 
 async function viewCheckout() {
-  if (!cart.length) { app.innerHTML = '<h2>Checkout</h2><p>Your bag is empty.</p>'; return; }
+  if (!cart.length) {
+    app.innerHTML = `<h2>Checkout</h2><p>Your bag is empty.</p><p><a class="btn gold" href="#/">Continue shopping</a></p>`;
+    return;
+  }
   const home = homeCache || (homeCache = await api('/api/home'));
   const s = home.settings;
-  const v = await api('/api/cart/validate', { method: 'POST', body: { items: cart } });
-  app.innerHTML = `<h2>Checkout</h2><p class="sub">One checkout, every vendor in your bag. Totals are recalculated on the server.</p>
-  <form class="stack" id="checkout-form" style="max-width:560px">
-    <label>Full name<input name="name" required value="${esc(me ? me.name : '')}"></label>
-    <label>Phone<input name="phone" required type="tel" value="${esc(me ? me.phone || '' : '')}"></label>
-    <label>Email<input name="email" type="email" value="${esc(me ? me.email : '')}"></label>
-    <label>Delivery address<textarea name="address" required rows="2"></textarea></label>
-    <label>State<input name="state" required></label>
-    <label>City<input name="city" required></label>
-    <label>Delivery instructions<textarea name="instructions" rows="2"></textarea></label>
-    <fieldset><legend>Payment</legend>
-      ${s.payment_bank_transfer ? '<label><input type="radio" name="payment_method" value="bank_transfer" checked> Bank transfer</label>' : ''}
+  const [v, prefill] = await Promise.all([
+    api('/api/cart/validate', { method: 'POST', body: { items: cart } }),
+    api('/api/checkout/prefill').catch(() => ({ customer: null }))]);
+  const c = prefill.customer || {};
+  const groups = {};
+  v.items.forEach(i => (groups[i.vendor_name] = groups[i.vendor_name] || []).push(i));
+  app.innerHTML = `<p class="crumbs"><a href="#/">Marketplace</a> · Checkout</p>
+  <h2 style="margin-top:.2rem">Checkout</h2>
+  <p class="sub">One checkout for every vendor in your bag. Prices and stock are rechecked on the server before your order is created.</p>
+  ${v.valid ? '' : `<p class="error">Some items need attention before checkout: ${v.errors.map(esc).join('; ')} <a href="#" id="fix-cart">Review your bag</a></p>`}
+  <section class="checkout-grid">
+  <form class="stack" id="checkout-form" novalidate>
+    <h3>Delivery information</h3>
+    <label>Recipient name<input name="name" required autocomplete="name" value="${esc(c.name || '')}"></label>
+    <label>Phone number<input name="phone" required type="tel" autocomplete="tel" value="${esc(c.phone || '')}"></label>
+    <label>Email<input name="email" type="email" autocomplete="email" value="${esc(c.email || '')}"></label>
+    <label>Delivery address<textarea name="address" required rows="2" autocomplete="street-address">${esc(c.address || '')}</textarea></label>
+    <div class="form-row">
+      <label>City / locality<input name="city" required value="${esc(c.city || '')}"></label>
+      <label>State<input name="state" required value="${esc(c.state || '')}"></label>
+    </div>
+    <label>Delivery instructions (optional)<textarea name="instructions" rows="2">${esc(c.instructions || '')}</textarea></label>
+    <h3>Delivery</h3>
+    <p class="notice">Standard delivery — ${naira(v.totals.delivery)} for the whole order.
+      Each vendor prepares and dispatches their own items; you will be contacted to confirm dispatch.
+      No delivery timeline is promised until the vendor confirms.</p>
+    <h3>Payment</h3>
+    <fieldset class="pay-methods"><legend class="sr-only">Payment method</legend>
+      ${s.payment_bank_transfer ? '<label><input type="radio" name="payment_method" value="bank_transfer" checked> Bank transfer <span class="meta">— order confirmed once payment is verified</span></label>' : ''}
       ${s.payment_cod ? '<label><input type="radio" name="payment_method" value="cod"> Cash on delivery</label>' : ''}
-      ${s.payment_paystack ? '<label><input type="radio" name="payment_method" value="paystack"> Card (Paystack)</label>' : ''}
+      ${s.payment_paystack ? '<label><input type="radio" name="payment_method" value="paystack"> Card via Paystack <span class="meta">— secure hosted payment</span></label>' : ''}
     </fieldset>
-    <p>Subtotal ${naira(v.totals.subtotal)} · Delivery ${naira(v.totals.delivery)} · <strong>Total ${naira(v.totals.total)}</strong></p>
-    <button class="btn gold" type="submit">Place order</button>
     <p class="error" id="checkout-error" hidden></p>
-  </form>`;
+    <button class="btn gold big" type="submit" id="place-order" ${v.valid ? '' : 'disabled'}>Place order · ${naira(v.totals.total)}</button>
+    <p class="meta">By placing this order you agree to pay the final amount shown. Card payments are verified with Paystack on our server — never on the browser's word alone.</p>
+  </form>
+  <aside class="order-review">
+    <h3>Order review</h3>
+    ${Object.entries(groups).map(([vendor, items]) => `
+      <div class="cart-vendor"><h4>${esc(vendor)}</h4>
+      ${items.map(i => `<div class="review-line">
+        ${i.media && i.media.preview_path ? `<img class="cart-thumb" src="${esc(sized(i.media.preview_path, 160))}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '<span class="cart-thumb"></span>'}
+        <div><strong>${esc(i.name)}</strong><div class="meta">${i.quantity} ${esc(i.unit)} × ${naira(i.price)} per ${esc(i.unit)}</div>
+        ${i.errors.length ? `<p class="qty-msg">${i.errors.map(esc).join('<br>')}</p>` : ''}</div>
+        <strong>${naira(i.line_total)}</strong></div>`).join('')}
+      <p class="cart-vendor-subtotal">${esc(vendor)} subtotal <strong>${naira(items.reduce((n, i) => n + i.line_total, 0))}</strong></p></div>`).join('')}
+    <dl class="summary">
+      <div><dt>Product subtotal</dt><dd>${naira(v.totals.subtotal)}</dd></div>
+      <div><dt>Delivery charge</dt><dd>${naira(v.totals.delivery)}</dd></div>
+      <div class="grand"><dt>Final payable</dt><dd>${naira(v.totals.total)}</dd></div>
+    </dl>
+    <p><a href="#" id="back-to-cart">← Back to bag to make changes</a></p>
+  </aside>
+  </section>`;
+  const fix = $('#fix-cart'); if (fix) fix.onclick = e => { e.preventDefault(); openCart(); };
+  $('#back-to-cart').onclick = e => { e.preventDefault(); openCart(); };
+  // One idempotency key per checkout attempt: double-taps/retries create one order.
+  let idemKey = sessionStorage.getItem('aso-checkout-key');
+  if (!idemKey) {
+    idemKey = 'chk-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+    sessionStorage.setItem('aso-checkout-key', idemKey);
+  }
   $('#checkout-form').onsubmit = async e => {
     e.preventDefault();
+    const btn = $('#place-order'), err = $('#checkout-error');
     const fd = new FormData(e.target);
-    const customer = Object.fromEntries(['name','phone','email','address','state','city','instructions'].map(k => [k, fd.get(k)]));
+    const customer = Object.fromEntries(['name','phone','email','address','state','city','instructions'].map(k => [k, String(fd.get(k) || '').trim()]));
+    const problems = [];
+    for (const f of ['name','phone','address','city','state']) if (!customer[f]) problems.push(f + ' is required');
+    if (customer.phone && !/^[+\d][\d\s-]{6,}$/.test(customer.phone)) problems.push('enter a valid phone number');
+    if (customer.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customer.email)) problems.push('enter a valid email address');
+    if (fd.get('payment_method') === 'paystack' && !customer.email) problems.push('email is required for card payment');
+    if (problems.length) { err.hidden = false; err.textContent = 'Please fix: ' + problems.join('; ') + '.'; return; }
+    btn.disabled = true; btn.textContent = 'Placing your order…'; err.hidden = true;
     try {
-      const order = await api('/api/checkout', { method: 'POST', body: { items: cart, customer, payment_method: fd.get('payment_method') } });
+      const order = await api('/api/checkout', { method: 'POST',
+        body: { items: cart, customer, payment_method: fd.get('payment_method'), idempotency_key: idemKey } });
+      sessionStorage.removeItem('aso-checkout-key');
+      sessionStorage.setItem('aso-last-order', JSON.stringify(order));
       cart = []; saveCart();
-      if (order.payment_method === 'paystack') {
+      if (order.payment_method === 'paystack' && order.payment_status !== 'paid') {
+        btn.textContent = 'Opening secure card payment…';
         const init = await api('/api/payments/paystack/initialize', { method: 'POST', body: { reference: order.reference } });
         location.href = init.authorization_url; return;
       }
-      app.innerHTML = `<h2>Order placed</h2><p>Reference <strong>${esc(order.reference)}</strong> · Total <strong>${naira(order.total)}</strong></p>
-        ${order.bank_details ? `<p>Pay by bank transfer to:<br><strong>${esc(order.bank_details)}</strong><br>Use your reference as the narration. Your order is confirmed once payment is verified.</p>` : '<p>Pay on delivery. The vendor will confirm your order shortly.</p>'}
-        <p><a class="btn" href="#account">View my orders</a></p>`;
-    } catch (err) { const el = $('#checkout-error'); el.hidden = false; el.textContent = err.message; }
+      location.hash = '#order/' + order.reference;
+    } catch (ex) {
+      err.hidden = false; err.textContent = ex.message;
+      btn.disabled = false; btn.textContent = 'Place order · ' + naira(v.totals.total);
+    }
   };
+}
+
+// ---------- order confirmation ----------
+async function viewOrder(reference) {
+  let order = null;
+  try { order = await api('/api/orders/' + encodeURIComponent(reference)); } catch (_) {}
+  if (!order) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('aso-last-order') || 'null');
+      if (saved && saved.reference === reference) order = saved;
+    } catch (_) {}
+  }
+  if (!order) {
+    app.innerHTML = `<h2>Order ${esc(reference)}</h2>
+      <p>Sign in with the account used at checkout to view this order, or check your order history.</p>
+      <p><a class="btn gold" href="#account">My orders</a></p>`;
+    return;
+  }
+  // Returning from Paystack: verify on the server before claiming payment.
+  if (order.payment_method === 'paystack' && order.payment_status !== 'paid') {
+    try {
+      order = await api('/api/payments/paystack/verify', { method: 'POST', body: { reference } });
+      sessionStorage.setItem('aso-last-order', JSON.stringify(order));
+    } catch (_) { /* stay honest: payment not yet verified */ }
+  }
+  const paid = order.payment_status === 'paid';
+  const groups = {};
+  (order.items || []).forEach(i => (groups[i.vendor_name || 'Vendor'] = groups[i.vendor_name || 'Vendor'] || []).push(i));
+  app.innerHTML = `<p class="crumbs"><a href="#/">Marketplace</a> · Order confirmation</p>
+  <section class="confirm">
+    <p class="eyebrow">${paid ? 'Payment verified' : order.payment_method === 'cod' ? 'Order confirmed' : 'Order received'}</p>
+    <h1 class="inspect-title">${paid ? 'Thank you — payment confirmed.' : order.payment_method === 'cod' ? 'Thank you — your order is confirmed.' : 'Thank you — your order is reserved.'}</h1>
+    <p>Order reference <strong>${esc(order.reference)}</strong> · Order status <strong>${esc(String(order.status).replace(/_/g, ' '))}</strong>
+       · Payment <strong>${esc(order.payment_method.replace(/_/g, ' '))} — ${esc(order.payment_status)}</strong></p>
+    ${!paid && order.payment_method === 'bank_transfer' ? `<p class="notice">Pay <strong>${naira(order.total)}</strong> by bank transfer to:<br>
+      <strong>${esc(order.bank_details || 'Bank details will be sent to you')}</strong><br>
+      Use <strong>${esc(order.reference)}</strong> as the narration. Your order is confirmed once we verify payment — it is not paid yet.</p>` : ''}
+    ${!paid && order.payment_method === 'paystack' ? `<p class="notice">Card payment is <strong>not yet verified</strong>.
+      If you completed payment, refresh this page in a moment; if you abandoned it, your order stays unpaid and stock is held only while the vendor confirms.</p>` : ''}
+    ${order.payment_method === 'cod' ? `<p class="notice">Pay <strong>${naira(order.total)}</strong> in cash when your fabrics arrive.</p>` : ''}
+    ${Object.entries(groups).map(([vendor, items]) => `
+      <div class="cart-vendor"><h3>${esc(vendor)}</h3>
+      ${items.map(i => `<div class="review-line"><div><strong>${esc(i.name_snapshot)}</strong>
+        <div class="meta">${i.quantity} ${esc(i.unit)} × ${naira(i.price_snapshot)} per ${esc(i.unit)}</div></div>
+        <strong>${naira(i.line_total)}</strong></div>`).join('')}</div>`).join('')}
+    <dl class="summary">
+      <div><dt>Product subtotal</dt><dd>${naira(order.subtotal)}</dd></div>
+      <div><dt>Delivery charge</dt><dd>${naira(order.delivery_fee)}</dd></div>
+      <div class="grand"><dt>${paid ? 'Paid' : 'Total payable'}</dt><dd>${naira(order.total)}</dd></div>
+    </dl>
+    <h3>Delivery</h3>
+    <p>${esc(order.customer_name)} · ${esc(order.phone)}<br>${esc(order.address)}, ${esc(order.city || '')}, ${esc(order.state || '')}
+    ${order.instructions ? '<br>' + esc(order.instructions) : ''}</p>
+    <div class="buy-actions">
+      <a class="btn gold" href="#account">View my orders</a>
+      <a class="btn ghost" href="#/">Continue discovering</a>
+    </div>
+  </section>`;
 }
 // ---------- auth / account ----------
 function openModal(html) { $('#modal-content').innerHTML = html; $('#modal').hidden = false; }
@@ -536,10 +847,12 @@ async function route() {
     else if (hash.startsWith('#collection/')) await viewCollection(decodeURIComponent(hash.slice(12)));
     else if (hash.startsWith('#search')) await viewSearch(new URLSearchParams(hash.split('?')[1] || ''));
     else if (hash === '#checkout') await viewCheckout();
+    else if (hash.startsWith('#material/')) await viewMaterial(decodeURIComponent(hash.slice(10)));
+    else if (hash.startsWith('#shop/')) await viewShop(decodeURIComponent(hash.slice(6)));
+    else if (hash.startsWith('#order/')) await viewOrder(decodeURIComponent(hash.slice(7)));
     else if (hash === '#account') await viewAccount();
     else if (hash === '#vendor') await viewVendor();
     else if (hash === '#admin') await viewAdmin();
-    else if (hash.startsWith('#material/')) { await viewHome(); const m = await api('/api/materials/' + encodeURIComponent(hash.slice(10))); openMaterial(m.id); }
     else await viewHome();
   } catch (e) { app.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
   window.scrollTo(0, 0);
