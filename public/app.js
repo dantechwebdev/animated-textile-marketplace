@@ -80,7 +80,7 @@ const RATIOS = ['ratio-tall', 'ratio-med', 'ratio-square', 'ratio-med', 'ratio-t
 const sized = (url, w) => url && url.includes('images.pexels.com') ? url.replace(/([?&])w=\d+/, '$1w=' + w) : url;
 const videoSrc = m => m.media && (m.media.mp4_path || m.media.webm_path);
 const photoImg = (m, w, cls = 'fabric-photo') => m.media && m.media.preview_path
-  ? `<img class="${cls}" src="${esc(sized(m.media.preview_path, w))}" alt="${esc(m.name)} — ${esc(m.colour)} ${esc(m.pattern)} fabric" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+  ? `<img class="${cls}" src="${esc(sized(m.media.preview_path, w))}" alt="${esc(m.name)} — ${esc(m.colour)} ${esc(m.pattern)} material" loading="lazy" decoding="async" onerror="this.remove()">` : '';
 function fabricTile(m, i = 0) {
   const ratio = RATIOS[i % RATIOS.length];
   const inner = videoSrc(m)
@@ -140,9 +140,9 @@ async function viewHome() {
   const d = homeCache || (homeCache = await api('/api/home'));
   const cats = await api('/api/categories');
   app.innerHTML = `
-  <section class="hero" ${d.hero_image ? `style="background-image:linear-gradient(100deg,rgba(23,21,18,.92) 30%,rgba(23,21,18,.45)),url('${esc(sized(d.hero_image, 1200))}');background-size:cover;background-position:center"` : ''}><p class="eyebrow">The animated textile marketplace</p>
-    <h1>Fabric, in motion. Collections, alive.</h1>
-    <p>Browse curated collections from specialist Nigerian vendors — Ankara, lace, senator, adire and silk — as a living editorial showroom, light on your data.</p>
+  <section class="hero" ${d.hero_image ? `style="background-image:linear-gradient(100deg,rgba(23,21,18,.92) 30%,rgba(23,21,18,.45)),url('${esc(sized(d.hero_image, 1200))}');background-size:cover;background-position:center"` : ''}><p class="eyebrow">The visual materials marketplace</p>
+    <h1>Materials, in motion. Worlds to explore.</h1>
+    <p>Explore distinctive materials from specialist vendors — textiles, leather, rugs, upholstery and more — in a living visual showroom, designed to be light on your data.</p>
     <div class="chips">${cats.map(c => `<button class="chip" data-cat="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
   </section>
   <h2>Collections to explore</h2><p class="sub">Trending, new and sponsored collections from our vendors.</p>
@@ -275,7 +275,7 @@ async function viewMaterial(slug) {
   const video = videoSrc(m);
   const media = video
     ? `<video id="inspect-video" muted loop playsinline preload="none" data-src="${esc(video)}"
-         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} fabric video"></video>
+         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>
        <button type="button" class="play-toggle" id="inspect-play" aria-label="Play fabric video">
          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the fabric move</span></button>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 1200)}`;
@@ -298,7 +298,7 @@ async function viewMaterial(slug) {
         <div><dt>Colour</dt><dd>${esc(m.colour || '—')}</dd></div>
         <div><dt>Pattern</dt><dd>${esc(m.pattern || '—')}</dd></div>
         <div><dt>Texture / type</dt><dd>${esc(m.category_name || m.pattern_type || '—')}</dd></div>
-        <div><dt>Recommended use</dt><dd>${esc(m.recommended_use || 'Tailoring and occasion wear')}</dd></div>
+        <div><dt>Recommended use</dt><dd>${esc(m.recommended_use || 'Fashion, interiors and specialist applications')}</dd></div>
       </dl>
       <p class="availability ${availCls}"><span class="dot" aria-hidden="true"></span>${availText}
         ${out ? '' : `<span class="meta">· ${m.stock} ${esc(m.unit)} available</span>`}</p>
@@ -318,7 +318,7 @@ async function viewMaterial(slug) {
     <button class="btn gold" id="sticky-add" ${out ? 'disabled' : ''}>Add to Cart</button>
     <button class="btn" id="sticky-buy-now" ${out ? 'disabled' : ''}>Buy Now</button>
   </div>
-  <h2>More to discover</h2>
+  <h2>Explore materials with a similar feel</h2>
   <p class="sub">Similar colours, patterns and collections. Move your mouse over a tile to preview its motion.</p>
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
