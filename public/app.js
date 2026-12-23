@@ -152,6 +152,8 @@ function addToCart(m, quantity) {
 function updateCartBadge() {
   const n = cart.length, b = $('#cart-count');
   b.hidden = !n; b.textContent = n;
+  $('#cart-btn').setAttribute('aria-label',
+    n ? `Open shopping bag, ${n} item${n === 1 ? '' : 's'}` : 'Open shopping bag, empty');
 }
 async function loadMe() {
   me = await api('/api/auth/me').catch(() => null);
@@ -172,12 +174,18 @@ async function viewHome() {
   <section class="collections">${d.collections.map(c => `
     <a class="collection-card" href="#collection/${esc(c.slug)}">
       <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} materials" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
-      <div class="body">${c.sponsored ? '<span class="tag sponsored">Sponsored</span>' : c.featured ? '<span class="tag">Featured</span>' : ''}
+      <div class="body">${c.sponsored ? '<span class="tag sponsored">Sponsored</span>' : c.featured ? '<span class="tag">Featured</span>' : '<span class="tag tag-placeholder" aria-hidden="true">Featured</span>'}
       <h3>${esc(c.title)}</h3><div class="meta">by ${esc(c.vendor_name)} · ${c.material_count} materials · ${esc(c.season || '')}</div>
-      <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>
+      <p>${esc(c.description || '')}</p></div></a>`).join('')}
+    <a class="collection-card collection-more" href="#search">
+      <div class="cover collection-more-cover"><span class="eyebrow">The full showroom</span>
+      <span class="collection-more-title">Explore every collection</span></div>
+      <div class="body"><span class="tag tag-placeholder" aria-hidden="true">Featured</span>
+      <h3>Browse all materials →</h3><div class="meta">Every vendor · every texture</div>
+      <p>Search and filter the complete marketplace by colour, pattern, price and use.</p></div></a></section>
   <h2>Featured vendors</h2><p class="sub">Specialists, not generalists.</p>
   <section class="vendors">${d.vendors.map(v => `<a class="vendor-card vendor-link" href="#shop/${esc(v.slug)}">
-    ${v.featured ? '<span class="tag">Featured</span>' : ''}<h3>${esc(v.shop_name)}</h3>
+    ${v.featured ? '<span class="tag">Featured</span>' : '<span class="tag tag-placeholder" aria-hidden="true">Featured</span>'}<h3>${esc(v.shop_name)}</h3>
     <div class="meta">${esc(v.speciality || '')} · ${esc(v.location || '')}</div><p>${esc(v.description || '')}</p>
     <span class="meta">Visit shop →</span></a>`).join('')}</section>
   <h2>Trending materials</h2><p class="sub">Hover over a material on desktop, or swipe left/right across a material on your phone to preview its motion.</p>
@@ -308,7 +316,7 @@ async function viewMaterial(slug) {
   <section class="inspect">
     <div class="inspect-media">
       <div class="fabric inspect-fabric" id="inspect-fabric">${media}</div>
-      ${m.media && m.media.preview_path ? `<p class="meta inspect-hires"><a href="${esc(sized(m.media.preview_path, 1600))}" target="_blank" rel="noopener">View higher-resolution photo</a></p>` : ''}
+      ${m.media && m.media.preview_path ? `<p class="inspect-hires"><span>Material preview${video ? ' · use the controls to play, pause or go full screen' : ''}</span><a href="${esc(sized(m.media.preview_path, 1600))}" target="_blank" rel="noopener">Higher-resolution photo ↗</a></p>` : ''}
     </div>
     <div class="inspect-panel">
       <p class="eyebrow">${esc(m.category_name || 'Material')}</p>
@@ -334,7 +342,7 @@ async function viewMaterial(slug) {
         <button class="btn gold" id="inspect-add" ${out ? 'disabled' : ''}>Add to Cart</button>
         <button class="btn" id="inspect-buy" ${out ? 'disabled' : ''}>Buy Now</button>
       </div>
-      <p class="meta">Buy Now adds this to your existing bag — nothing already in it is removed — and takes you straight to checkout.</p>
+      <p class="buy-note">Buy Now adds this to your existing bag — nothing already in it is removed — and takes you straight to checkout.</p>
     </div>
   </section>
   <div class="sticky-buy" id="sticky-buy">
@@ -342,7 +350,7 @@ async function viewMaterial(slug) {
     <button class="btn gold" id="sticky-add" ${out ? 'disabled' : ''}>Add to Cart</button>
     <button class="btn" id="sticky-buy-now" ${out ? 'disabled' : ''}>Buy Now</button>
   </div>
-  <h2>Explore materials with a similar feel</h2>
+  <h2 class="related-heading">Explore materials with a similar feel</h2>
   <p class="sub">Similar colours, patterns and collections. Move your mouse over a tile to preview its motion.</p>
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
