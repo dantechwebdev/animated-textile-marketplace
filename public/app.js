@@ -85,7 +85,7 @@ function fabricTile(m, i = 0) {
   const ratio = RATIOS[i % RATIOS.length];
   const inner = videoSrc(m)
     ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — move mouse over tile to play"></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`
-    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} fabric"></div>${photoImg(m, 480)}`;
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} material"></div>${photoImg(m, 480)}`;
   return `<article class="tile" data-material="${m.id}" data-slug="${esc(m.slug)}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
     <button class="fav" data-fav="${m.id}" aria-pressed="${favourites.has(m.id)}" aria-label="Favourite ${esc(m.name)}">
       <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.9 1.2 5.8 3.4C13.9 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z"/></svg>
@@ -148,7 +148,7 @@ async function viewHome() {
   <h2>Collections to explore</h2><p class="sub">Trending, new and sponsored collections from our vendors.</p>
   <section class="collections">${d.collections.map(c => `
     <a class="collection-card" href="#collection/${esc(c.slug)}">
-      <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} fabrics" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
+      <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} materials" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
       <div class="body">${c.sponsored ? '<span class="tag sponsored">Sponsored</span>' : c.featured ? '<span class="tag">Featured</span>' : ''}
       <h3>${esc(c.title)}</h3><div class="meta">by ${esc(c.vendor_name)} · ${c.material_count} materials · ${esc(c.season || '')}</div>
       <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>
@@ -278,7 +278,7 @@ async function viewMaterial(slug) {
          poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>
        <button type="button" class="play-toggle" id="inspect-play" aria-label="Play material video">
          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the material move</span></button>`
-    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 1200)}`;
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} material pattern"></div>${photoImg(m, 1200)}`;
   app.innerHTML = `
   <p class="crumbs"><a href="#/">Marketplace</a> ${m.collection_slug ? `· <a href="#collection/${esc(m.collection_slug)}">${esc(m.collection_title)}</a>` : ''} · ${esc(m.category_name || '')}</p>
   <section class="inspect">
@@ -339,7 +339,7 @@ async function viewMaterial(slug) {
     const stop = () => {
       vid.pause();
       playBtn.classList.remove('playing');
-      playBtn.querySelector('span').textContent = 'Watch the fabric move';
+      playBtn.querySelector('span').textContent = 'Watch the material move';
       playBtn.setAttribute('aria-label', 'Play material video');
     };
     // Inspection media is opt-in too: only its explicit control can play it.
@@ -620,7 +620,7 @@ async function viewOrder(reference) {
       Use <strong>${esc(order.reference)}</strong> as the narration. Your order is confirmed once we verify payment — it is not paid yet.</p>` : ''}
     ${!paid && order.payment_method === 'paystack' ? `<p class="notice">Card payment is <strong>not yet verified</strong>.
       If you completed payment, refresh this page in a moment; if you abandoned it, your order stays unpaid and stock is held only while the vendor confirms.</p>` : ''}
-    ${order.payment_method === 'cod' ? `<p class="notice">Pay <strong>${naira(order.total)}</strong> in cash when your fabrics arrive.</p>` : ''}
+    ${order.payment_method === 'cod' ? `<p class="notice">Pay <strong>${naira(order.total)}</strong> in cash when your order arrives.</p>` : ''}
     ${Object.entries(groups).map(([vendor, items]) => `
       <div class="cart-vendor"><h3>${esc(vendor)}</h3>
       ${items.map(i => `<div class="review-line"><div><strong>${esc(i.name_snapshot)}</strong>
