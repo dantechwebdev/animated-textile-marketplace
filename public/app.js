@@ -25,7 +25,13 @@ modeSel.addEventListener('change', () => { mode = modeSel.value; localStorage.se
 const hoveredTiles = new Set();
 function setHovered(tile, on) {
   if (!tile) return;
-  if (on) hoveredTiles.add(tile); else hoveredTiles.delete(tile);
+  if (on) {
+    // Only one product video plays at a time: hovering a new tile stops and
+    // resets whichever tile was playing before it.
+    hoveredTiles.forEach(t => { if (t !== tile) t.classList.remove('hovered'); });
+    hoveredTiles.clear();
+    hoveredTiles.add(tile);
+  } else hoveredTiles.delete(tile);
   tile.classList.toggle('hovered', on);
   refreshAnimations();
 }
