@@ -17,17 +17,13 @@ if (!localStorage.getItem('aso-mode') && navigator.connection) {
 }
 const modeSel = $('#data-mode'); modeSel.value = mode;
 modeSel.addEventListener('change', () => { mode = modeSel.value; localStorage.setItem('aso-mode', mode); refreshAnimations(); toast('Data mode: ' + modeSel.selectedOptions[0].text); });
-// Hover-to-play product videos: tiles are static (photo poster) until the
-// mouse moves onto a product tile; then that product's video loops for as
-// long as the pointer stays on the tile — including while scrolling — and
-// stops and resets the moment the mouse leaves. No general/scroll animation.
-// Keyboard focus behaves like hover. Reduced-motion disables hover playback.
+// Strict mouse-intent playback. Gallery videos never start because of
+// scrolling, viewport visibility, keyboard focus, touch, or synthetic hover.
+// A real mouse movement over a material tile is the only playback trigger.
 const hoveredTiles = new Set();
 function setHovered(tile, on) {
   if (!tile) return;
   if (on) {
-    // Only one product video plays at a time: hovering a new tile stops and
-    // resets whichever tile was playing before it.
     hoveredTiles.forEach(t => { if (t !== tile) t.classList.remove('hovered'); });
     hoveredTiles.clear();
     hoveredTiles.add(tile);
@@ -35,22 +31,21 @@ function setHovered(tile, on) {
   tile.classList.toggle('hovered', on);
   refreshAnimations();
 }
-document.addEventListener('pointerover', e => {
-  if (e.pointerType === 'touch') return;
-  const tile = e.target.closest && e.target.closest('.tile');
+document.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || !e.isPrimary) return;
+  const tile = e.target.closest && e.target.closest('.tile[data-material]');
   if (tile && !hoveredTiles.has(tile)) setHovered(tile, true);
-});
+}, { passive: true });
 document.addEventListener('pointerout', e => {
-  if (e.pointerType === 'touch') return;
-  const tile = e.target.closest && e.target.closest('.tile');
+  if (e.pointerType !== 'mouse') return;
+  const tile = e.target.closest && e.target.closest('.tile[data-material]');
   if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) setHovered(tile, false);
 });
-document.addEventListener('focusin', e => { const t = e.target.closest && e.target.closest('.tile'); if (t) setHovered(t, true); });
-document.addEventListener('focusout', e => {
-  const t = e.target.closest && e.target.closest('.tile');
-  if (t && !(e.relatedTarget && t.contains(e.relatedTarget)) && !t.matches(':hover')) setHovered(t, false);
+document.addEventListener('mouseleave', () => {
+  hoveredTiles.forEach(t => t.classList.remove('hovered'));
+  hoveredTiles.clear();
+  refreshAnimations();
 });
-document.addEventListener('mouseleave', () => { hoveredTiles.forEach(t => t.classList.remove('hovered')); hoveredTiles.clear(); refreshAnimations(); });
 function refreshAnimations() {
   document.querySelectorAll('.tile video').forEach(el => {
     const tile = el.closest('.tile');
@@ -58,13 +53,13 @@ function refreshAnimations() {
       if (!el.src && el.dataset.src) el.src = el.dataset.src;
       el.loop = true;
       if (el.paused) el.play().catch(() => {});
-    } else if (!el.paused || el.currentTime > 0) {
-      el.pause();
-      try { el.currentTime = 0; } catch (_) {}
+    } else {
+      if (!el.paused) el.pause();
+      if (el.currentTime > 0) { try { el.currentTime = 0; } catch (_) {} }
     }
   });
 }
-function observeTiles() { /* hover-to-play needs no scroll observer */ }
+function observeTiles() { /* playback is driven only by deliberate mouse movement */ }
 // Rich fabric pattern from palette + type, pure CSS gradients (no image download).
 function patternStyle(m) {
   const [a, b, c] = m.palette && m.palette.length ? m.palette : ['#7d3c98', '#f5b041', '#148f77'];
@@ -85,12 +80,12 @@ const RATIOS = ['ratio-tall', 'ratio-med', 'ratio-square', 'ratio-med', 'ratio-t
 const sized = (url, w) => url && url.includes('images.pexels.com') ? url.replace(/([?&])w=\d+/, '$1w=' + w) : url;
 const videoSrc = m => m.media && (m.media.mp4_path || m.media.webm_path);
 const photoImg = (m, w, cls = 'fabric-photo') => m.media && m.media.preview_path
-  ? `<img class="${cls}" src="${esc(sized(m.media.preview_path, w))}" alt="${esc(m.name)} — ${esc(m.colour)} ${esc(m.pattern)} fabric" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+  ? `<img class="${cls}" src="${esc(sized(m.media.preview_path, w))}" alt="${esc(m.name)} — ${esc(m.colour)} ${esc(m.pattern)} material" loading="lazy" decoding="async" onerror="this.remove()">` : '';
 function fabricTile(m, i = 0) {
   const ratio = RATIOS[i % RATIOS.length];
   const inner = videoSrc(m)
-    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — hover to play"></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`
-    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} fabric"></div>${photoImg(m, 480)}`;
+    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — move mouse over tile to play"></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} material"></div>${photoImg(m, 480)}`;
   return `<article class="tile" data-material="${m.id}" data-slug="${esc(m.slug)}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
     <button class="fav" data-fav="${m.id}" aria-pressed="${favourites.has(m.id)}" aria-label="Favourite ${esc(m.name)}">
       <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9C.9 8.9 2.6 5 6.2 5c2.2 0 3.9 1.2 5.8 3.4C13.9 6.2 15.6 5 17.8 5c3.6 0 5.3 3.9 3.7 7C19 16.4 12 21 12 21z"/></svg>
@@ -145,15 +140,15 @@ async function viewHome() {
   const d = homeCache || (homeCache = await api('/api/home'));
   const cats = await api('/api/categories');
   app.innerHTML = `
-  <section class="hero" ${d.hero_image ? `style="background-image:linear-gradient(100deg,rgba(23,21,18,.92) 30%,rgba(23,21,18,.45)),url('${esc(sized(d.hero_image, 1200))}');background-size:cover;background-position:center"` : ''}><p class="eyebrow">The animated textile marketplace</p>
-    <h1>Fabric, in motion. Collections, alive.</h1>
-    <p>Browse curated collections from specialist Nigerian vendors — Ankara, lace, senator, adire and silk — as a living editorial showroom, light on your data.</p>
+  <section class="hero" ${d.hero_image ? `style="background-image:linear-gradient(100deg,rgba(23,21,18,.92) 30%,rgba(23,21,18,.45)),url('${esc(sized(d.hero_image, 1200))}');background-size:cover;background-position:center"` : ''}><p class="eyebrow">The visual materials marketplace</p>
+    <h1>Materials, in motion. Worlds to explore.</h1>
+    <p>Explore distinctive materials from specialist vendors — textiles, leather, rugs, upholstery and more — in a living visual showroom, designed to be light on your data.</p>
     <div class="chips">${cats.map(c => `<button class="chip" data-cat="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
   </section>
   <h2>Collections to explore</h2><p class="sub">Trending, new and sponsored collections from our vendors.</p>
   <section class="collections">${d.collections.map(c => `
     <a class="collection-card" href="#collection/${esc(c.slug)}">
-      <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} fabrics" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
+      <div class="cover"><div class="fabric-pattern" style="${patternStyle({ palette: ['#211d18','#c49a3f','#b5502a'], pattern_type: 'ankara' })}"></div>${c.cover_photo ? `<img class="fabric-photo" src="${esc(sized(c.cover_photo, 480))}" alt="${esc(c.title)} materials" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
       <div class="body">${c.sponsored ? '<span class="tag sponsored">Sponsored</span>' : c.featured ? '<span class="tag">Featured</span>' : ''}
       <h3>${esc(c.title)}</h3><div class="meta">by ${esc(c.vendor_name)} · ${c.material_count} materials · ${esc(c.season || '')}</div>
       <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>
@@ -162,7 +157,7 @@ async function viewHome() {
     ${v.featured ? '<span class="tag">Featured</span>' : ''}<h3>${esc(v.shop_name)}</h3>
     <div class="meta">${esc(v.speciality || '')} · ${esc(v.location || '')}</div><p>${esc(v.description || '')}</p>
     <span class="meta">Visit shop →</span></a>`).join('')}</section>
-  <h2>Trending materials</h2><p class="sub">Hover a tile to watch its fabric move. Tiles stay still otherwise, light on your data.</p>
+  <h2>Trending materials</h2><p class="sub">Move your mouse over a material to preview its motion. Videos never autoplay while scrolling or on touch devices.</p>
   <section class="masonry">${d.trending.map((m, i) => fabricTile(m, i)).join('')}</section>
   <h2>New arrivals</h2>
   <section class="masonry">${d.fresh.map((m, i) => fabricTile(m, i + 2)).join('')}</section>
@@ -280,10 +275,10 @@ async function viewMaterial(slug) {
   const video = videoSrc(m);
   const media = video
     ? `<video id="inspect-video" muted loop playsinline preload="none" data-src="${esc(video)}"
-         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} fabric video"></video>
-       <button type="button" class="play-toggle" id="inspect-play" aria-label="Play fabric video">
-         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the fabric move</span></button>`
-    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} fabric pattern"></div>${photoImg(m, 1200)}`;
+         poster="${esc(sized(m.media.preview_path, 900) || '')}" aria-label="${esc(m.name)} material video"></video>
+       <button type="button" class="play-toggle" id="inspect-play" aria-label="Play material video">
+         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Watch the material move</span></button>`
+    : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} material pattern"></div>${photoImg(m, 1200)}`;
   app.innerHTML = `
   <p class="crumbs"><a href="#/">Marketplace</a> ${m.collection_slug ? `· <a href="#collection/${esc(m.collection_slug)}">${esc(m.collection_title)}</a>` : ''} · ${esc(m.category_name || '')}</p>
   <section class="inspect">
@@ -303,7 +298,7 @@ async function viewMaterial(slug) {
         <div><dt>Colour</dt><dd>${esc(m.colour || '—')}</dd></div>
         <div><dt>Pattern</dt><dd>${esc(m.pattern || '—')}</dd></div>
         <div><dt>Texture / type</dt><dd>${esc(m.category_name || m.pattern_type || '—')}</dd></div>
-        <div><dt>Recommended use</dt><dd>${esc(m.recommended_use || 'Tailoring and occasion wear')}</dd></div>
+        <div><dt>Recommended use</dt><dd>${esc(m.recommended_use || 'Fashion, interiors and specialist applications')}</dd></div>
       </dl>
       <p class="availability ${availCls}"><span class="dot" aria-hidden="true"></span>${availText}
         ${out ? '' : `<span class="meta">· ${m.stock} ${esc(m.unit)} available</span>`}</p>
@@ -323,22 +318,32 @@ async function viewMaterial(slug) {
     <button class="btn gold" id="sticky-add" ${out ? 'disabled' : ''}>Add to Cart</button>
     <button class="btn" id="sticky-buy-now" ${out ? 'disabled' : ''}>Buy Now</button>
   </div>
-  <h2>More to discover</h2>
-  <p class="sub">Similar colours, patterns and collections — hover a tile to watch it move.</p>
+  <h2>Explore materials with a similar feel</h2>
+  <p class="sub">Similar colours, patterns and collections. Move your mouse over a tile to preview its motion.</p>
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
 
-  // Video: hover/focus plays on desktop, tap toggles on touch; static otherwise.
+  // Product inspection video is manual-play only; gallery hover rules do not apply.
   const vid = $('#inspect-video');
   if (vid) {
     const playBtn = $('#inspect-play');
-    const play = () => { if (reducedMotion) return; if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src; vid.play().catch(() => {}); playBtn.classList.add('playing'); };
-    const stop = () => { vid.pause(); playBtn.classList.remove('playing'); };
-    const box = $('#inspect-fabric');
-    box.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') play(); });
-    box.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') stop(); });
+    const play = () => {
+      if (reducedMotion) return;
+      if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
+      vid.play().then(() => {
+        playBtn.classList.add('playing');
+        playBtn.querySelector('span').textContent = 'Pause preview';
+        playBtn.setAttribute('aria-label', 'Pause material video');
+      }).catch(() => {});
+    };
+    const stop = () => {
+      vid.pause();
+      playBtn.classList.remove('playing');
+      playBtn.querySelector('span').textContent = 'Watch the material move';
+      playBtn.setAttribute('aria-label', 'Play material video');
+    };
+    // Inspection media is opt-in too: only its explicit control can play it.
     playBtn.addEventListener('click', () => vid.paused ? play() : stop());
-    vid.addEventListener('click', () => vid.paused ? play() : stop());
   }
 
   let chosenQty = null;
@@ -395,7 +400,7 @@ async function viewShop(slug) {
       <div class="body"><h3>${esc(c.title)}</h3><div class="meta">${c.material_count} materials · ${esc(c.season || '')}</div>
       <p>${esc(c.description || '')}</p></div></a>`).join('')}</section>` : ''}
   <h2>Materials from ${esc(v.shop_name)}</h2>
-  <p class="sub">Hover a tile to watch its fabric move.</p>
+  <p class="sub">Move your mouse over a material to preview its motion. No scroll-triggered playback.</p>
   <section class="masonry">${d.materials.map((m, i) => fabricTile(m, i)).join('') || '<p>No materials listed yet.</p>'}</section>`;
   bindTiles();
 }
@@ -615,7 +620,7 @@ async function viewOrder(reference) {
       Use <strong>${esc(order.reference)}</strong> as the narration. Your order is confirmed once we verify payment — it is not paid yet.</p>` : ''}
     ${!paid && order.payment_method === 'paystack' ? `<p class="notice">Card payment is <strong>not yet verified</strong>.
       If you completed payment, refresh this page in a moment; if you abandoned it, your order stays unpaid and stock is held only while the vendor confirms.</p>` : ''}
-    ${order.payment_method === 'cod' ? `<p class="notice">Pay <strong>${naira(order.total)}</strong> in cash when your fabrics arrive.</p>` : ''}
+    ${order.payment_method === 'cod' ? `<p class="notice">Pay <strong>${naira(order.total)}</strong> in cash when your order arrives.</p>` : ''}
     ${Object.entries(groups).map(([vendor, items]) => `
       <div class="cart-vendor"><h3>${esc(vendor)}</h3>
       ${items.map(i => `<div class="review-line"><div><strong>${esc(i.name_snapshot)}</strong>
@@ -840,7 +845,9 @@ async function viewAdmin() {
 }
 // ---------- router ----------
 async function route() {
+  hoveredTiles.forEach(t => t.classList.remove('hovered'));
   hoveredTiles.clear();
+  refreshAnimations();
   const hash = location.hash || '#/';
   try {
     if (hash === '#/' || hash === '#') await viewHome();
