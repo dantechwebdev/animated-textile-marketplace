@@ -17,39 +17,62 @@ if (!localStorage.getItem('aso-mode') && navigator.connection) {
 }
 const modeSel = $('#data-mode'); modeSel.value = mode;
 modeSel.addEventListener('change', () => { mode = modeSel.value; localStorage.setItem('aso-mode', mode); refreshAnimations(); toast('Data mode: ' + modeSel.selectedOptions[0].text); });
-// Strict mouse-intent playback. Gallery videos never start because of
-// scrolling, viewport visibility, keyboard focus, touch, or synthetic hover.
-// A real mouse movement over a material tile is the only playback trigger.
-const hoveredTiles = new Set();
-function setHovered(tile, on) {
+// Gallery playback is intent-driven: mouse hover on desktop, deliberate
+// horizontal swipe on touch screens. Vertical swipes remain normal page scroll.
+const activeTiles = new Set();
+let suppressTileClickUntil = 0;
+function setTileActive(tile, on) {
   if (!tile) return;
   if (on) {
-    hoveredTiles.forEach(t => { if (t !== tile) t.classList.remove('hovered'); });
-    hoveredTiles.clear();
-    hoveredTiles.add(tile);
-  } else hoveredTiles.delete(tile);
+    activeTiles.forEach(t => { if (t !== tile) t.classList.remove('hovered'); });
+    activeTiles.clear();
+    activeTiles.add(tile);
+  } else activeTiles.delete(tile);
   tile.classList.toggle('hovered', on);
   refreshAnimations();
 }
 document.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || !e.isPrimary) return;
   const tile = e.target.closest && e.target.closest('.tile[data-material]');
-  if (tile && !hoveredTiles.has(tile)) setHovered(tile, true);
+  if (tile && !activeTiles.has(tile)) setTileActive(tile, true);
 }, { passive: true });
 document.addEventListener('pointerout', e => {
   if (e.pointerType !== 'mouse') return;
   const tile = e.target.closest && e.target.closest('.tile[data-material]');
-  if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) setHovered(tile, false);
+  if (tile && !(e.relatedTarget && tile.contains(e.relatedTarget))) setTileActive(tile, false);
 });
 document.addEventListener('mouseleave', () => {
-  hoveredTiles.forEach(t => t.classList.remove('hovered'));
-  hoveredTiles.clear();
+  [...activeTiles].forEach(t => { t.classList.remove('hovered'); });
+  activeTiles.clear();
   refreshAnimations();
 });
+let touchStart = null;
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch' || !e.isPrimary) return;
+  const tile = e.target.closest && e.target.closest('.tile[data-material]');
+  if (!tile) { touchStart = null; return; }
+  touchStart = { x: e.clientX, y: e.clientY, tile, id: e.pointerId };
+}, { passive: true });
+document.addEventListener('pointerup', e => {
+  if (!touchStart || e.pointerType !== 'touch' || e.pointerId !== touchStart.id) return;
+  const start = touchStart;
+  touchStart = null;
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+  // Only a horizontal swipe that begins and ends on the same material tile
+  // activates playback. Either direction works; normal vertical scrolling is untouched.
+  const endTile = e.target.closest && e.target.closest('.tile[data-material]');
+  if (endTile !== start.tile || reducedMotion) return;
+  setTileActive(start.tile, true);
+  suppressTileClickUntil = Date.now() + 650;
+}, { passive: true });
+document.addEventListener('pointercancel', e => {
+  if (touchStart && e.pointerId === touchStart.id) touchStart = null;
+}, { passive: true });
 function refreshAnimations() {
   document.querySelectorAll('.tile video').forEach(el => {
     const tile = el.closest('.tile');
-    if (tile && hoveredTiles.has(tile) && !reducedMotion) {
+    if (tile && activeTiles.has(tile) && !reducedMotion) {
       if (!el.src && el.dataset.src) el.src = el.dataset.src;
       el.loop = true;
       if (el.paused) el.play().catch(() => {});
@@ -59,7 +82,7 @@ function refreshAnimations() {
     }
   });
 }
-function observeTiles() { /* playback is driven only by deliberate mouse movement */ }
+function observeTiles() { /* playback is driven by mouse hover or horizontal touch swipe */ }
 // Rich fabric pattern from palette + type, pure CSS gradients (no image download).
 function patternStyle(m) {
   const [a, b, c] = m.palette && m.palette.length ? m.palette : ['#7d3c98', '#f5b041', '#148f77'];
@@ -84,7 +107,7 @@ const photoImg = (m, w, cls = 'fabric-photo') => m.media && m.media.preview_path
 function fabricTile(m, i = 0) {
   const ratio = RATIOS[i % RATIOS.length];
   const inner = videoSrc(m)
-    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — move mouse over tile to play"></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`
+    ? `<video muted loop playsinline preload="none" data-src="${esc(videoSrc(m))}" poster="${esc(sized(m.media.preview_path, 480) || '')}" aria-label="${esc(m.name)} video preview — hover or swipe horizontally to play"></video>`
     : `<div class="fabric-pattern" style="${patternStyle(m)}" role="img" aria-label="${esc(m.name)} ${esc(m.colour)} ${esc(m.pattern)} material"></div>${photoImg(m, 480)}`;
   return `<article class="tile" data-material="${m.id}" data-slug="${esc(m.slug)}" tabindex="0" role="button" aria-label="Inspect ${esc(m.name)}">
     <button class="fav" data-fav="${m.id}" aria-pressed="${favourites.has(m.id)}" aria-label="Favourite ${esc(m.name)}">
@@ -157,7 +180,7 @@ async function viewHome() {
     ${v.featured ? '<span class="tag">Featured</span>' : ''}<h3>${esc(v.shop_name)}</h3>
     <div class="meta">${esc(v.speciality || '')} · ${esc(v.location || '')}</div><p>${esc(v.description || '')}</p>
     <span class="meta">Visit shop →</span></a>`).join('')}</section>
-  <h2>Trending materials</h2><p class="sub">Move your mouse over a material to preview its motion. Videos never autoplay while scrolling or on touch devices.</p>
+  <h2>Trending materials</h2><p class="sub">Hover over a material on desktop, or swipe left/right across a material on your phone to preview its motion.</p>
   <section class="masonry">${d.trending.map((m, i) => fabricTile(m, i)).join('')}</section>
   <h2>New arrivals</h2>
   <section class="masonry">${d.fresh.map((m, i) => fabricTile(m, i + 2)).join('')}</section>
@@ -210,7 +233,10 @@ async function viewSearch(params) {
 function bindTiles() {
   app.querySelectorAll('.tile[data-material]').forEach(t => {
     const go = () => { location.hash = '#material/' + encodeURIComponent(t.dataset.slug); };
-    t.addEventListener('click', e => { if (!e.target.closest('.fav')) go(); });
+    t.addEventListener('click', e => {
+      if (Date.now() < suppressTileClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+      if (!e.target.closest('.fav')) go();
+    });
     t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
   });
   app.querySelectorAll('[data-fav]').forEach(b => b.onclick = e => {
