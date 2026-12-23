@@ -347,23 +347,9 @@ async function viewMaterial(slug) {
   <section class="masonry" id="related"><p class="loading">Finding related materials…</p></section>
   <p class="load-more"><button class="btn ghost" id="related-more" hidden>Load more materials</button></p>`;
 
-  // Product inspection uses native video controls; no promotional overlay.
+  // Product inspection uses native video controls without a promotional overlay.
   const vid = $('#inspect-video');
-  if (vid) {
-    vid.addEventListener('play', () => {
-      if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
-    }, { once: true });
-    // Load the source when the customer deliberately starts playback.
-    vid.addEventListener('click', () => {
-      if (!vid.src && vid.dataset.src) vid.src = vid.dataset.src;
-    });
-    vid.addEventListener('play', () => {
-      if (!vid.src && vid.dataset.src) {
-        vid.src = vid.dataset.src;
-        vid.play().catch(() => {});
-      }
-    });
-  }
+  if (vid && vid.dataset.src) vid.src = vid.dataset.src;
 
   let chosenQty = null;
   const addBtns = [$('#inspect-add'), $('#sticky-add')], buyBtns = [$('#inspect-buy'), $('#sticky-buy-now')];
